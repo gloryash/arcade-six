@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 102 82" fill="none" aria-hidden="true">
+<g transform="rotate(-9 51 43)">
+<path fill="#0A0A22" d="M17 13h22v4h22v-4h21v5h7v8h5v11h4v33h-7v6H73v-6h-6v-6H35v6h-6v6H11v-5H5V38h4V25h4v-7h4z"/>
+<path fill="#745AF6" d="M20 18h16v4h29v-4h16v5h5v7h4v12h4v24h-6v5H76v-5h-6v-6h-6v-3H38v3h-6v6h-7v5H14v-5H9V43h4V30h4v-7h3z"/>
+<path fill="#B3A1FF" d="M20 16h17v4h27v-4h17v4h5v8h4v14h3v18h-6v4H76v-5h-6v-6H33v6h-6v5H15v-4h-5V42h3V28h4v-8h3z"/>
+<path fill="#ECE9FF" d="M20 16h17v4H20v8h-4v13h-3V28h3v-8h4zm17 4h27v4H37zm27-4h17v4H64zm17 4h5v7h-5z"/>
+<path fill="#171631" d="M24 27h9v7h7v10h-7v7h-9v-7h-7V34h7zM43 45h6v4h-6zm10 0h6v4h-6z"/>
+<path fill="#55548B" d="M26 29h5v3h-5zm-7 7h5v2h-5z"/>
+<g stroke="#181427" stroke-width="3"><circle fill="#FFE452" cx="75" cy="33" r="6.3"/><circle fill="#FF537D" cx="65" cy="44" r="6.3"/></g>
+<path fill="#fff" d="M72 29h4v3h-4zM62 40h4v3h-4z"/>
+</g><path d="M12 3h5v6h6v5h-6v6h-5v-6H6V9h6z" fill="#62F5CC"/><path d="M89 0h4v4h4v4h-4v4h-4V8h-4V4h4z" fill="#FFE651"/></svg>

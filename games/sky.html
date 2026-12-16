@@ -1,0 +1,3545 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>云海摇兵团 · 浮空远征</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#100f21;height:100dvh;display:grid;place-content:center;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}canvas{width:min(100vw,177.77778dvh);height:min(56.25vw,100dvh);outline:none}
+@media(orientation:portrait){canvas{width:min(100dvh,177.77778vw);height:min(56.25dvh,100vw);transform:rotate(90deg)}}
+</style></head><body><canvas tabindex="0" id="game" width="1280" height="720" aria-label="云海摇兵团，空格键拉杆，回车键出战，D 演示，Esc 菜单"></canvas><script>
+'use strict';
+const canvas = document.querySelector('canvas'),
+  ctx = canvas.getContext('2d', { alpha: false });
+let c = ctx;
+const { sin, cos, floor, round, abs, min, max, hypot, PI } = Math;
+const ink = '#150f26',
+  white = '#fffae2',
+  gold = '#ffd473',
+  mint = '#72ffdf',
+  lav = '#c4c1e1',
+  rose = '#ff8081',
+  sky = '#80e9ff';
+const rng = (s) => () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296;
+function layer(w, h, paint) {
+  let last = c,
+    b = document.createElement('canvas');
+  b.width = w;
+  b.height = h;
+  c = b.getContext('2d');
+  c.imageSmoothingEnabled = false;
+  paint();
+  c = last;
+  return b;
+}
+function box(x, y, w, h, col) {
+  c.fillStyle = col;
+  c.fillRect(round(x), round(y), round(w), round(h));
+}
+function disk(x, y, r, col, ry = r) {
+  for (let i = -ry; i <= ry; i++) {
+    let a = round(r * Math.sqrt(1 - (i * i) / (ry * ry)));
+    box(x - a, y + i, 2 * a + 1, 1, col);
+  }
+}
+function grad(y, h, ...colors) {
+  let g = c.createLinearGradient(0, y, 0, y + h);
+  colors.forEach((k, i) => g.addColorStop(i / (colors.length - 1), k));
+  return g;
+}
+function line(x, y, X, Y, col, size = 1) {
+  let l = max(abs(X - x), abs(Y - y), 1);
+  for (let i = 0; i <= l; i++) box(x + ((X - x) * i) / l, y + ((Y - y) * i) / l, size, size, col);
+}
+function glow(x, y, r, col) {
+  let g = c.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, col);
+  g.addColorStop(1, col.slice(0, 7) + '00');
+  box(x - r, y - r, r * 2, r * 2, g);
+}
+function blit(a, x, y, s = 1, flip = false) {
+  c.save();
+  c.translate(round(x), round(y));
+  c.scale(flip ? -s : s, s);
+  c.drawImage(a, -floor(a.width / 2), -floor(a.height / 2));
+  c.restore();
+}
+const pal = {
+  k: ink,
+  n: '#3e2944',
+  b: '#724050',
+  d: '#ab5546',
+  o: '#f38b38',
+  g: '#ffc44c',
+  y: '#fff19b',
+  w: '#fffbe8',
+  s: '#b9dcec',
+  m: '#7691b0',
+  l: '#485677',
+  r: '#d63150',
+  p: '#ff6470',
+  a: '#773c9d',
+  v: '#bc74fa',
+  i: '#ffbef9',
+  u: '#3656b0',
+  c: '#51b9ff',
+  t: '#69ffec',
+  e: '#11c3b4',
+  f: '#167578',
+  h: '#87de57',
+  j: '#368849',
+};
+function pixels(rows, col = {}) {
+  let ar = rows.trim().split(/\s+/);
+  let w = max(...ar.map((a) => a.length));
+  return layer(w + 2, ar.length + 2, () => {
+    for (let pass = 0; pass < 2; pass++)
+      ar.forEach((a, y) =>
+        [...a].forEach((ch, x) => {
+          if (ch != '.')
+            box(x + pass, y + pass, pass ? 1 : 3, pass ? 1 : 3, pass ? col[ch] || pal[ch] : ink);
+        }),
+      );
+  });
+}
+const art = {};
+function sprite(key, rows) {
+  art[key] = pixels(rows);
+}
+sprite(
+  'coin',
+  `
+....yyyyy
+..yyggggggo
+.yggyyyygggo
+.ygygooogogo
+ygyggoygooggd
+ygwggoygooggd
+yggggoygooggd
+ygoggoygooggd
+.gogggooggod
+.goggggggood
+..ogooooood
+....ddddd`,
+);
+sprite(
+  'heart',
+  `
+..ppp....ppp
+.pwwwp..ppppr
+pwwppppppppprr
+pwpppppppppprr
+ppppppppppprrr
+rppppppppprrrb
+.rrpppppprrrb
+..rrpppprrrb
+...rrrprrrb
+....brrrrb
+.....brrb
+......bb`,
+);
+sprite(
+  'gem',
+  `
+.....w
+....wtt
+...wtttc
+..wtttccc
+.wtttccccc
+wtttcccccce
+tttecccccce
+.teeccccee
+..tecccee
+...eceee
+....eee
+.....f`,
+);
+sprite(
+  'paw',
+  `
+...yy..yy
+..yggyyggg
+..ggg.gggo
+y..o...oo.y
+gg..yyy..ygg
+go.ygggg.gg
+..ygggggg
+.ygggggggo
+.ggggggggo
+.ooogggood
+..dd...dd`,
+);
+sprite(
+  'star',
+  `
+......y
+.....ywg
+.....ywg
+....ywwgg
+yyyyywygggggg
+.gyyyyyggggo
+..gyyygggoo
+...gygggoo
+...ggggggo
+..ygggggggo
+..gggo.oggo
+..go.....oo`,
+);
+sprite(
+  'helm',
+  `
+........rrpppp
+......rpwwppprr
+.....rpprrrrrrbr
+....rprrb..brr
+....rrb.gg
+....oyyywgo
+...yswwwyssm
+..yswwsggssmm
+..ywssoygmmmm
+.gyyyywwwyyygo
+.gogggggggggoo
+..lsmkkgkkkms
+..lsmkkgkkkms
+..lsmnkgknkms
+..llssmgmssml
+...nllmgmlln
+.....nngnn`,
+);
+sprite(
+  'flame',
+  `
+........p
+........rp
+.......rwp
+......rpwpr
+.....rppwpor
+...p.rpwwgorp
+...rrpgwyggorr
+..rppgyyyggopr
+..rrogwywyygorr
+.rpogwywwyygorr
+.rpogwwwwwygorr
+.rrggwwwwyggoor
+..rrggwwyggorr
+...broggggorb
+....brroorrb
+......bbbb`,
+);
+sprite(
+  'leaf',
+  `
+.............yt
+.........yhttty
+.......yhhyyhhe
+.....yhttyyhhhe
+....ytttyyhheef
+...ytttyyhheejf
+..ytttyyhhhjejf
+..yhhyyeeeeejf
+..hhyyhhheejjf
+..hyyhheejjjf
+..yyheejjjjf
+.oyeeeefff
+.yofff
+go
+o`,
+);
+sprite(
+  'bell',
+  `
+......oggo
+.....gyyygo
+.....gonngo
+....oyyyyngo
+...gwwyyggggo
+..gwwyygggggo
+..gwyygggggoo
+..gyygedeggoo
+..gygetwtegoo
+.ogyggtegggooo
+.gygggggggggoo
+gywwyyyyyyyyygo
+goooooooooooood
+.dddddbbbddddd
+.....nyggn
+......oon`,
+);
+sprite(
+  'moon',
+  `
+.......iiiv
+.....iwivv
+...iiwvvv
+..iwivvv
+..wivva.....y
+.iwivaa....yyy
+.iwivva...yywyy
+.iwivvaa...yyy
+.iiwivvaa...y
+..viwivvvva...i
+..viiwwiiivvvi
+...avviiiiivv
+....aavvvvvv
+......aaaa`,
+);
+sprite(
+  'wing',
+  `
+.............wwww
+.........wwwswws
+......wwwwsssss
+....wwwssssmmm
+...wwwssmmwwww
+..wwssmwwwwss
+..wssmwwssmm
+.ggggssmmsss
+gyyyggsssss
+gyetggmmmm
+oggggo
+.ooo`,
+);
+sprite(
+  'boot',
+  `
+....yyyyyg
+...yggggoo
+....pppprr.wwww
+....rppprrwwss
+...oyyyyogsss
+...oggggogmww
+..rrppprrsss
+.rppppprrrm
+ppppprrrr
+ogggggggo
+bbbbbbbbb`,
+);
+sprite(
+  'book',
+  `
+..gyyyyyyyyyg
+.gppppppprrro
+.gprgggggrrro
+.gprrryrrrrro
+.gprrywyrrrro
+.gpryywyyrrro
+.gprrywyrrrro
+.gprrryrrrrro
+.gprgggggrrro
+.gppprrrrrrro
+.gyyyyyyyyygo
+oywwwwwwwwwg
+.oggggggggggo`,
+);
+sprite(
+  'shop',
+  `
+..yyrryyrryyrr
+..yyppwwppwwpp
+.yyyppwwppwwppp
+.yypppwwpppwwpp
+yyypppwwwpppwwwp
+gggrrrgggrrrgggr
+.oodddooodddooo
+..gnnnnnnnnnnd
+..gnnggggnnwnd
+..gnooygonngnd
+..gnogggonnnnd
+.gyyyyyyyyyyygo
+.oggggggggggggo
+..dddddddddddd`,
+);
+sprite(
+  'flag',
+  `
+..g
+..y.ppppp
+..grpppprr..rr
+..grpyyypprrrr
+..grppypprppr
+..grrrppprrrr
+..g...rrrrrr
+..g
+..g
+..o
+..o`,
+);
+sprite(
+  'skull',
+  `
+w...........w
+sw..wwwww..ws
+sswwwwwwwwwss
+.swwwwwwwwws
+..wwwsswwww
+..snknsnkns
+..snknsnkns
+..ssskkksss
+...msssssm
+....s.s.s`,
+);
+sprite(
+  'gear',
+  `
+.....sss
+..s..sws..s
+.swwssssswss
+..sswmmmsss
+..swm...mss
+swwm.....msss
+sssm.....msss
+sssm.....msss
+..ssm...mss
+..sssmmmsss
+.sswsSSsswss
+..s..sss..s
+.....sss`.toLowerCase(),
+);
+sprite(
+  'sound',
+  `
+......w....s
+.....ww.....s
+....www..w...s
+wwwwwww...w..s
+wssssss...w..s
+wssssss...w..s
+sssssss...s..s
+....sss..s...s
+.....ss.....s
+......s....s`,
+);
+sprite(
+  'plus',
+  `
+....ttt
+....twe
+....twe
+....twe
+tttttweeeee
+twwwwwwwwwe
+eeeeewteeee
+....ete
+....ete
+....ete
+....eee`,
+);
+sprite(
+  'bolt',
+  `
+......yyyg
+.....yyyg
+....ywwg
+...ywwg
+..ywwyygggg
+.yyyyyyggg
+....gyygo
+....gygo
+...gygo
+..ggo
+..go
+.o`,
+);
+const signs = ['helm', 'flame', 'leaf', 'bell', 'moon', 'wing'];
+function icon(k, x, y, s = 2, flip = false) {
+  blit(art[k], x, y, s, flip);
+}
+// Hand-pixelled crew. The ear, face and accessory layers share an anchor.
+const coats = [
+  ['#b82f45', '#f95049', '#ffd278', '#eb9751', '#fff3cd'],
+  ['#73303a', '#ff7c35', '#db6a35', '#9d3e39', '#fff0c0'],
+  ['#126c60', '#63c955', '#edb584', '#ae6653', '#fff2d8'],
+  ['#126596', '#53dce0', '#fff6dd', '#d7b289', '#ffffef'],
+  ['#572b8a', '#a06afb', '#726399', '#433459', '#dfdafb'],
+  ['#3553b0', '#55baff', '#f0f9ff', '#81a6d2', '#ffffff'],
+];
+function makeCrew(id, step, atk) {
+  let [dark, light, fur, shade, face] = coats[id],
+    p = { A: dark, B: light, F: fur, D: shade, W: face };
+  let head = pixels(
+    `
+..F...........F
+..FF.........FF
+..FpFF.....FFpF
+..FppFFFFFFFppF
+..FFFDFFDFFDFFF
+..FFDFFFDFDFFFF
+.DFFFFFFFFFFFFFF
+.DFFFFkkFFFFFkFF
+.DFFFFkwFFFFFkFF
+.DDFFFkkFWFWFkFF
+.DDppFFWWnWWFFpp
+..DDFFWWWnWWFFF
+...DDFFWWWWFFF
+.....DDDDDDD`,
+    p,
+  );
+  return layer(40, 39, () => {
+    function add(str, x, y) {
+      c.drawImage(pixels(str, p), x, y);
+    }
+    let d = step === 1 ? 1 : 0;
+    add(
+      `...kkkkkk
+..AABBBAAA
+.ABBgBBBBAA
+.ABBgggggAA
+.AABgBBBBAA
+..AAbootAA`.replace('boot', 'dood'),
+      12,
+      27,
+    );
+    for (let j = 0; j < 2; j++)
+      add('DDD DFF DDD', 13 + j * 7 + (step == 2 ? (j ? 2 : -2) : 0), 33 - (step == 1 ? j * 2 : 0));
+    add(step == 1 ? '..BBBAABBA BBBBAAAAAB AA.....AAA' : 'BB...BBBBA AABBBBBAAA ..AAAAA..A', 3, 26 + d);
+    c.drawImage(head, 10, 14 + d);
+    add('BBBBBBBByg BAAAABBBgg .AAAAAAA', 12, 27 + d);
+    if (id === 0) {
+      add('....ppppp ..ppwwpprr .rprrrrprr rr....brrr .......go ......yggg', 9, 5 + d);
+      add('....ggggg ..gswwwssmg .yswwgssmmmg ywswgssmmmmlg gyyyyyyyyyyyo goggggggggggo', 11, 11 + d);
+      add('...yyg ..ywwgo .ywgggo yyggrgggo oggrprggo .oggrggo ..oggoo ...ooo', 7, 26 + d);
+    }
+    if (id === 1) {
+      add(
+        '......oo .....ogg ....ogyyo ...ogygggo ..oggggyggo .oygggggggo .ooooooooo gyyyyyyyyyyo',
+        12,
+        11 + d,
+      );
+      add('..p .ypy orggo .ogo ..o ..o ..o ..o ..o', 27 + (atk ? 3 : 0), 22);
+    }
+    if (id === 2) {
+      add('.........y .......yhh .....yhhjj ...BBBgBB ..BgBBBBBA .BggggggggA .AAAAA', 10, 11 + d);
+      add('..h ..jh ...jh ...jgh ...jh ..jh ..h', 26 + atk * 3, 25);
+    }
+    if (id === 3) {
+      add('....ggggggg ..gwwwwwwwgg .gwsswwwsswg .gwsswywsswg .gwwwyyywwwg gyyyyyyyyyyyg', 11, 13 + d);
+      add('..t .twt ttwwt .tet ..g ..g ..g ..g ..g', 27 + atk * 3, 22);
+    }
+    if (id === 4) {
+      add(
+        '..vvi ...viv ....viva ....aviva ...avviiia ..avvviivaa .aggggyggggg avvvvvvvvvvvva',
+        9,
+        8 + d,
+      );
+      add('.iv ivva iva .vvvi', 27 + atk * 3, 26);
+    }
+    if (id === 5) {
+      add('y....y....y gg..gyg..gg gyggywyggyg .gyyyyyyyg .ogggggggo', 13, 11 + d);
+      icon('wing', 8, 27, 1, true);
+    }
+    if (!id || id === 5)
+      add(
+        atk ? '.....w ..gwwss ogggggm ..g' : '..w .ws .ws .ws .ws .sm .sm gyygo .do .do',
+        26,
+        atk ? 27 : 22,
+      );
+  });
+}
+const crew = coats.map((_, i) => [0, 1, 2, 3].map((j) => makeCrew(i, j % 3, +(j === 3))));
+const monsters = [
+  `......y
+.....yg
+...hhtthhh
+..htwwtthhh
+.htwttthhhjj
+.htthhhhhhhj
+hhhnkkhhkknjj
+hhhjpphhpphjj
+jhhhhhjjhhjjf
+fjjhhjjjjjjjf
+.ffjjffffjff`,
+  `.....rr...rr
+....rprr.rrpr
+..nnnnnnnnnnnn
+.nlllllmmmlllln
+nlmmllllllmmllln
+nlkkknlllnkkklln
+nlkppkkkkkppklln
+nlkyykknkkyyklln
+.nnkkknnnnkkknn
+..nllnwwwwnlln
+..nnlnknnknlnn
+.nrnlnnnnnnlnrn
+.nprrnrnnrnrrpn
+..nnnnnnnnnnnn
+...mml....mml`,
+  `.....ivv
+....ivv
+...vvva
+..viiivv....vi
+..viivvvv..iva
+..vaaaaavaivaa
+.vakkkkkaaaav
+.vkykkkykaaa
+.vkykkkykava
+..vaaavaavv
+..vaaavvvaa
+...vvaavvaa
+....va..va`,
+  `...s.........s
+..ss..y.y.y..ss
+..ms.ggggggg.sm
+..mslgggyggglsm
+..lmmmmmsmmmmml
+...mswsmmmmswm
+...lmkkkkkkkml
+.smlkkppkppkklms
+msmlnkyykyyknlmsm
+mmlnnnnnnnnnnnlmm
+llgnnggggggggnngll
+.mlnnggryyrggnnlm
+.mnlnnggrrggnnlnm
+.llnnnnggggnnnnll
+...llnllllllnll
+...sml......lms`,
+  `...o................o
+..yo................oy
+..gyo.....pppp.....oyg
+..ogyo..ppwwpppp..oygo
+...ogyorrprrrrprroygo
+..r.oggggggygggggggo.r
+.rpr.rggyyyyyyyyggr.rpr
+opgrrrrdgggyyyggdrrrrgpo
+orrrbbrrkkrrrrkkrrbbrrro
+orbbbrkgyykrrkyygkrbbbbo
+.rrbbrkkggknnkggkkrbbrr
+..rbbrrkkkkkkkknkrrbbr
+...rrrdnwwwkkwwwndrrr
+..yooordwswwwwswdrrooy
+.oygggorrbbbbbbrrorgggyo
+.oggoorrrroggorrrroogggo
+.rrrrrrrrogyygorrrrrrrr
+.rrnbbbrrogyygorrbbbnrr
+.sssnnnbbboggobbbnnnsss
+..mmn.rrbbbbbbbbrr.nmm
+.....dorr......rrod
+....ygggo......ogggy`,
+];
+const foes = monsters.map((a) => pixels(a));
+// Independent silhouettes for the four guardians.
+const guardians = [
+  foes[4],
+  ...[
+    `............y
+.....g.....gyg.....g
+.....yg....ygy....gy
+.....gyg..ggggg..gyg
+......ygggywywygggy
+......oggyyyyyyyggo
+...s..doodddddddood..s
+...wsmmmmmmmsmmmmmmmsw
+...swssssswwwssssssswm
+....smlmmmmsmmmmmlmms
+....slkkkkklkkkkkkmls
+....slkrppkkkppprkmls
+...mmlkkyrkkkrykklmms
+..gysmlkkkkkkkkklmmsyg
+.gyyysnmmllgllmmnsmyyyg
+oywwygdnnnngnnnndgywwygo
+oyyyygogyygygyygogyyyygo
+.ogggoggyygwgyyggoogggo
+.rlllrnogyyyyyygonrlllr
+.rmsmrnnoogyygoonnrmsmr
+.lssslgggggooggggglsssl
+.lmml.rgggryyrgggr.lmml
+......rrrdroorrdrr
+.....smmll....llmms
+....swsmm......mmsws`,
+    `..w.....................w
+..tw....i.........i....wt
+..ttw...vi.......iv...wtt
+..ettw..vai.....iav..wtte
+...etttivavi...ivavittte
+...feettvaaviviaavavteef
+....fftavaaavivaaavavff
+.....vvaaaaiwiiiaaaavv
+....ivaaaaviwwwivaaaavi
+....vivaaavviwivvaaaviv
+...ivaavaaaavivaaaavaavi
+...vaaaankkkkvkkkknaaaav
+..iaaaaankttkkkttknaaaaai
+.ivaavvaankwwkwwknaavvaavi
+.ivavivaankkkkkkknaavivavi
+.vaavtivvaannnnnaavvitvaav
+.aaivwtiavvtttttvvaitwviaa
+..vitwttvvattwttavvttwtiv
+..vttwttvivatt tavivttwttv
+...teeetaaavaatavaaateeet
+....fft.vvaaavaaaaav.tff
+........ivvaaaaavvi
+.........ivvavavvi
+...........vv.vv`.replace('att t', 'attt'),
+    `.....g...................g
+....gy.....p.......p.....yg
+...gyg....rp...p...pr....gyg
+...yog...rpp..php..ppr...goy
+...gog...ppprrpyprrppp...gog
+o..oyog..pwwppywyppwwp..goyo..o
+go..oyogprrrogyyygorrrpgoyo..og
+oggo.oyogggoyyyyyyyogggoyo.oggo
+.ogooodgogoyyywwwyyyogogdooogo
+..oyoooogggooyywyyooogggooooyo
+...ogooggrrrrggyggrrrrggoogo
+....ogggbnkkkkgggkkkknbgggo
+.....orrbnkoygkkkgyoknbrrro
+....rrrbbnkkoygkgyokknbbrrr
+.rrroorrrrbnnnkkknnnbrrrroorrr
+rooyyygorrnnnnnnnnnnnrrogyyy oor
+ogyywwygornwkkwwwkkwnrogywwyygo
+oyywwyygor nwkkkwkkkwnrogyywwyyo
+.oyyyygoorrrnkkkkknrrroogyyyyo
+..ogggoobbrrogggggorrbboogggo
+..rrrroobbroggywyggor bboorrrr
+..rrrrnbbbrroggyg gorrbbb nrrrr
+..nnnnrrrbbrrrooorrrbbrrrnnnn
+..gyyggrrrrbbbbbbbbbrrrrggyyg
+..ygog.rroorrbbbbbrroorr.gogy
+..o.o.oggggoo.....ooggggo.o.o
+......yygggo.......ogggyy`.replaceAll(' ', ''),
+  ].map((a) => pixels(a)),
+];
+sprite(
+  'hand',
+  `
+...ww
+..wwws
+..wwws
+..wwws
+..wwwsww
+..wwwswwww
+..wwwswwswww
+..wwwswwswwss
+..wwwwwwwwsws
+wswwwwwwwwwwws
+wswwwwwwwwwwws
+.sswwwwwwwwwss
+..swwwwwwwwwss
+...swwwwwwwss
+....ssssssss
+....ygggggoo
+....oggggggo`,
+);
+// 三种突袭兽。角、羽冠、翼膜在小尺寸下也能辨认。
+const spellBeasts = {
+  焰: pixels(
+    `
+...y.............y
+..gy...p..p.....yg
+..ogy.rpprppr..ygo
+..doygppywyprgygob
+...dgygggygggygob
+...rrroyyyyyoorr
+..robbbggygbbbbrr
+..rbbbyrrrrybbbrr
+..rbkkygkkgykkbbr
+..obkwwykk ywwkbbo
+..rbbgoonn oogg brr
+...drggnnnnggrrd
+..onrroyyygoorrno
+.gyrroooggooorr yg
+.gorrrdgwy gdrrrog
+..drrnbggggbnrrd
+..nndddrrrrdddnn
+..yygo......ogyy`.replaceAll(' ', ''),
+  ),
+  雷: pixels(
+    `
+..t......y.......t
+..ct....yyg.....tc
+..uctt..ygo...ttcu
+...ucttuggguuttcu
+...ucwwctytcwwcu
+..ucuucctwtccuucu
+..mgyyyctytcyyygm
+..oykkgygcgygkkyo
+.cukwtkkkykkktwkuc
+.tukttknngnnkttkut
+.cummnnnogo nnnmmuc
+uucsssssuuu ssssscuu
+uccuwwcgggggcwwuccu
+.cuucssttyttsscuuc
+..uusmugyyguumsuu
+...uulssygss luu
+....loolgglool
+.....yg....gy`.replaceAll(' ', ''),
+  ),
+  影: pixels(
+    `
+.......i.........i
+..v....vv.......vv....v
+.avv...ipv..i..vpi...vva
+av.avv.avviiviivva.vva.va
+avvaavvvvviyy yivvvvv aavva
+aaviavvvvaagggaavvvvaivaa
+aavvaaan nkka aakknnaaavvaa
+navvaankwinnnnniwkn aavvan
+.naaan kpppkknkkpppkn aaan
+.n.ananninnbbbninnanana.n
+....navaaawwaiwwaaavan
+....naavaanwwwnaavaan
+.....navaaag ygaaavan
+......nnaavigiv aann
+........naaavaaan
+..........aviva
+............i`.replaceAll(' ', ''),
+  ),
+};
+
+const maps = ['风铃群岛', '暮霞王城', '星落海', '赤月之巅'];
+const themes = [
+  [
+    '#3171be',
+    '#52bced',
+    '#aff6fc',
+    '#ffedb4',
+    '#fffeeb',
+    '#d2f4fa',
+    '#99d8f0',
+    '#659bd4',
+    '#496eaf',
+    '#454f90',
+    '#573c71',
+    '#317e70',
+    '#63c747',
+    '#d9f65e',
+    '#fcdb86',
+    '#df974f',
+    '#ab6044',
+  ],
+  [
+    '#65449e',
+    '#e87290',
+    '#ffa16d',
+    '#fff09a',
+    '#fff8d0',
+    '#ffca92',
+    '#f69979',
+    '#cb6883',
+    '#93457b',
+    '#63386d',
+    '#462c56',
+    '#ac4c43',
+    '#ff9139',
+    '#ffda4e',
+    '#ffd192',
+    '#e58b5a',
+    '#9e4e54',
+  ],
+  [
+    '#101444',
+    '#323983',
+    '#6861ce',
+    '#fa9ecd',
+    '#ffdfef',
+    '#d4b7ff',
+    '#9582e1',
+    '#6455b5',
+    '#493a95',
+    '#352879',
+    '#211950',
+    '#196878',
+    '#2fb9bc',
+    '#83ffe6',
+    '#aaabc5',
+    '#766ca2',
+    '#524581',
+  ],
+  [
+    '#381548',
+    '#952666',
+    '#fa5460',
+    '#ffb94c',
+    '#ffe791',
+    '#ffab62',
+    '#ec624b',
+    '#a43d60',
+    '#723264',
+    '#442451',
+    '#291739',
+    '#a53850',
+    '#f8553e',
+    '#ffca5c',
+    '#ffac7b',
+    '#ce665a',
+    '#8c414e',
+  ],
+];
+const W = 420,
+  H = 242;
+function landscape(zone) {
+  const t = themes[zone],
+    rand = rng(991 + zone * 817),
+    r = (n) => floor(rand() * n);
+  return layer(W, H, () => {
+    box(0, 0, W, 180, grad(0, 156, ...t.slice(0, 4)));
+    let sun = zone === 0 ? 163 : 285;
+    glow(sun, 84, 92, t[3] + 'dd');
+    disk(sun, 84, zone === 0 ? 20 : 32, t[4]);
+    if (zone === 2) disk(sun + 11, 76, 28, t[1]);
+    if (zone >= 2) for (let i = 0; i < 120; i++) box(r(W), r(99), 1 + r(2), 1, '#ffffff91');
+    for (let i = 0; i < 25; i++) box(r(W), r(76) + 43, r(42) + 6, 1, t[4] + '62');
+    function cloud(x, y, size) {
+      let balls = [];
+      for (let j = -5; j <= 5; j++) {
+        let d = 1 - abs(j) / 6;
+        balls.push([
+          x + j * size * 0.39,
+          y - r(size * 0.39) * d,
+          round(size * (0.15 + d * (0.33 + rand() * 0.56))),
+        ]);
+      }
+      for (let a = 0; a < 3; a++)
+        for (let [X, Y, R] of balls) disk(X, Y + a * size * 0.21, R, t[4 + a], R);
+      for (let i = 0; i < 16; i++)
+        box(x - size * 2 + r(size * 4), y + r(size * 0.55), r(size) + 6, 2, t[5]);
+    }
+    cloud(23, 97, 58);
+    cloud(102, 104, 28);
+    cloud(226, 117, 26);
+    cloud(377, 93, 48);
+    cloud(425, 48, 47);
+    cloud(0, 18, 26);
+    for (let i = 0; i < 3; i++) {
+      let h = 0;
+      for (let x = 0; x < W; x++) {
+        h = h * 0.94 + rand() * 4 - 2;
+        let y = round(112 + 13 * i + h + 8 * sin(x / 24 + i * 3) - 17 * abs(sin(x / 47 + i * 7)) ** 14);
+        box(x, y, 1, 80, t[6 + i]);
+        if (sin(x / 7 + i) > 0) box(x, y, 1, 2, t[5 + i]);
+      }
+    }
+    function pine(x, y, h, col, hi) {
+      box(x, y - h, 2, h, col);
+      for (let i = 1; i < h; i++) {
+        let w = floor(i * 0.22 * (0.58 + (((i / h) * 3) % 1) * 0.63));
+        box(x - w, y - h + i, w * 2 + 1, 1, col);
+        if (hi) box(x - w, y - h + i, w * 0.7, 1, hi);
+      }
+    }
+    function fort(x, y, k) {
+      function tower(a, b, w, h, top) {
+        let X = x + a,
+          Y = y + b;
+        box(X - w, Y - h, 2 * w, h, t[k]);
+        box(X - w, Y - h, w * 0.8, h, t[k - 1]);
+        box(X - w - 1, Y - h, 2 * w + 2, 3, t[k + 1]);
+        for (let j = 0; j < h - 4; j += 8) {
+          box(X + 1, Y - h + j + 4, 2, 4, t[k + 1]);
+          box(X - w + 1, Y - h + 4 + j, 1, 3, t[4]);
+        }
+        for (let j = 0; j < top; j++) {
+          let z = round((w + 2) * (j / top) ** 1.2);
+          box(X - z, Y - h - top + j, z * 2 + 1, 1, t[k + 1]);
+          box(X - z, Y - h - top + j, z, 1, t[k]);
+        }
+        box(X, Y - h - top - 6, 1, 7, t[k + 1]);
+        box(X + 1, Y - h - top - 6, 6, 3, '#e65551');
+        box(X + 7, Y - h - top - 5, 3, 2, '#ffab52');
+      }
+      tower(-13, 0, 4, 23, 9);
+      tower(8, 0, 6, 29, 16);
+      tower(0, -1, 5, 39, 20);
+      tower(-7, 0, 5, 17, 8);
+      tower(17, 0, 4, 18, 10);
+    }
+    function island(x, y, w, k, castle) {
+      for (let i = -w; i < w; i++) {
+        let d = 1 - abs(i / w),
+          a = 3 + round((w * 0.5 + 17) * d + sin(i * 0.45) * 4 + r(7));
+        box(x + i, y, 1, a, t[k]);
+        if (i % 7 < 3) box(x + i, y, 1, a * 0.75, t[k + 1]);
+        box(x + i, y - r(3), 1, 4 + r(4), t[k - 1]);
+      }
+      if (castle) fort(x, y - 2, k);
+      for (let i = 0; i < 14; i++) pine(x - w + r(w * 2), y, 5 + r(13), t[k], t[k - 1]);
+      for (let i of [-1, 1]) {
+        let u = x + i * w * 0.54;
+        box(u, y, 4, 65, t[5]);
+        box(u, y, 1, 63, t[4]);
+        box(u + 5, y + 5, 1, 41, t[5]);
+      }
+    }
+    if (zone === 0) {
+      island(319, 105, 44, 8, true);
+      island(68, 99, 27, 8, false);
+      island(107, 76, 8, 7, false);
+    } else if (zone === 1) {
+      for (let x = 0; x < 420; x += 32) {
+        box(x, 110, 34, 11, t[8]);
+        box(x, 118, 6, 40, t[8]);
+        for (let i = 0; i < 10; i++) {
+          box(x + 6, 121 + i, 11 - i, 1, t[8]);
+          box(x + 21 + i, 121 + i, 11 - i, 1, t[8]);
+        }
+        for (let j = 0; j < 4; j++) box(x + j * 8, 107, 4, 4, t[8]);
+      }
+      fort(51, 113, 8);
+      fort(85, 105, 7);
+      fort(146, 112, 8);
+      fort(365, 113, 8);
+      island(218, 89, 20, 8, false);
+    } else if (zone === 2) {
+      for (let x of [33, 77, 126, 218, 336, 380]) {
+        let h = 50 + r(51),
+          w = 5 + r(11);
+        for (let y = -w; y < h; y++) {
+          let a = min(w, w + y, h - y);
+          box(x - a, 137 - h + y, a * 2, 1, t[7]);
+          box(x - a, 137 - h + y, a, 1, t[5]);
+          box(x - 1, 137 - h + y, 2, 1, t[4]);
+        }
+        glow(x, 137 - h, 45, '#90d3fe8b');
+      }
+      for (let i = 0; i < 6; i++) {
+        let x = r(380),
+          y = r(76);
+        line(x, y, x - 36, y + 16, t[5]);
+        disk(x - 36, y + 16, 1, white);
+      }
+    } else {
+      for (let [x, y, w] of [
+        [345, 60, 68],
+        [73, 28, 85],
+        [146, 77, 57],
+      ]) {
+        for (let i = -w; i < w; i++) {
+          let h = round(y + max(0, abs(i) - 14) * 1.1) + r(4);
+          box(x + i, h, 1, 153 - h, t[9]);
+          box(x + i, h, 1, 3 + r(8), t[2]);
+          if (i % 16 === 0) line(x + i, h, x + i * 1.4, h + 48, t[3], 2);
+        }
+        glow(x, y, 61, '#ff6329bf');
+        for (let j = 0; j < 23; j++) box(x - 30 + r(60), y - r(30), 2, 3, t[4]);
+      }
+    }
+
+    cloud(169, 157, 25);
+    cloud(280, 157, 24);
+    cloud(364, 150, 18);
+    cloud(53, 157, 23);
+    for (let i = 0; i < 45; i++) {
+      let x = r(W),
+        d = abs(x - W / 2) / 210;
+      pine(x, 172, round(8 + r(14) + d ** 3 * 41), t[9], t[8]);
+    }
+    for (let x = 0; x < W; x++) {
+      let y = 163 + sin(x / 16) * 2 + r(4) - 14 * (abs(x - 210) / 210) ** 6;
+      box(x, y, 1, 60, t[11]);
+      box(x, y, 1, r(5) + 2, t[12]);
+    }
+    for (let i = 0; i < 270; i++) box(r(W), r(9) + 167, r(7) + 1, 1, t[12 + r(2)]);
+    // sunlit high road
+    box(0, 176, W, 43, t[15]);
+    box(0, 180, W, 34, t[14]);
+    for (let i = 0; i < 600; i++) {
+      let x = r(W),
+        y = 177 + r(41);
+      box(x, y, 2 + r(13), 1 + r(2), r(2) ? t[15] + '65' : t[4] + '44');
+    }
+    for (let y of [179, 214])
+      for (let x = 0; x < W; x += 16 + r(16)) box(x, y, r(16) + 6, 1, t[16] + '99');
+    for (let i = 0; i < 100; i++) {
+      let x = r(W),
+        y = r(2) ? 177 + r(4) : 212 + r(6);
+      box(x, y, 3 + r(4), 2, t[16]);
+      box(x, y - 1, 4, 1, t[4]);
+    }
+    function grass(x, y, big) {
+      let size = big ? 5 : 2;
+      for (let i = 0; i < 5; i++) {
+        let X = x + r(10),
+          Y = y - r(size + 1);
+        line(X, y, X + r(6) - 3, Y - 1, t[11], 2);
+        box(X, Y, 2, 2, t[13]);
+      }
+      if (r(3) === 1) {
+        let col = ['#ff6371', t[4], '#ffb73e', '#fff872'][r(4)];
+        box(x, y - size - 1, 4, 2, col);
+        box(x + 1, y - size - 2, 2, 4, col);
+        box(x + 1, y - size - 1, 1, 1, '#ffae34');
+      }
+    }
+    for (let i = 0; i < 45; i++) grass(r(W), 175 + r(3), false);
+    for (let x = 0; x < W; x += 9) {
+      let a = 9 + r(16);
+      box(x, 220, a, 22, t[10]);
+      box(x + 1, 221, a - 3, 9 + r(12), t[16]);
+      box(x, 221, a, 5, t[11]);
+      box(x, 217, a, 6, t[12]);
+      box(x, 217, a, 2, t[13]);
+    }
+    for (let i = 0; i < 85; i++) grass(r(W), 221 + r(3), true);
+    function pillar(x, y, flip) {
+      let p = ['#372842', '#61415a', '#a06a54', '#e19b54', '#ffdc84'];
+      box(x - 5, y - 67, 11, 67, p[0]);
+      box(x - 3, y - 65, 6, 64, p[2]);
+      box(x - 2, y - 65, 2, 64, p[3]);
+      for (let j of [0, -7, -52, -57]) {
+        box(x - 8, y + j - 4, 17, 6, p[0]);
+        box(x - 7, y + j - 4, 15, 3, p[2]);
+        box(x - 6, y + j - 4, 8, 1, p[4]);
+      }
+      box(x - 3, y - 70, 7, 7, p[0]);
+      disk(x, y - 70, 4, p[3]);
+      disk(x - 1, y - 71, 2, p[4]);
+      let X = x + flip * 11;
+      line(x, y - 52, X, y - 52, p[0], 3);
+      line(X, y - 52, X, y - 44, p[0]);
+      box(X - 5, y - 45, 11, 15, p[0]);
+      box(X - 4, y - 43, 9, 10, '#ffa02b');
+      box(X - 3, y - 42, 7, 7, '#fff79d');
+      box(X, y - 43, 1, 11, p[2]);
+      glow(X, y - 38, 17, '#ffad3670');
+      for (let i = 0; i < 5; i++) grass(x - 9 + r(11), y + 3, false);
+    }
+    pillar(13, 179, 1);
+    pillar(406, 179, -1);
+    for (let side of [0, 1]) {
+      let X = side ? 420 : 0,
+        sg = side ? -1 : 1;
+      for (let i = 0; i < 3; i++) {
+        let x = X + sg * (8 + i * 20);
+        line(X, 91 - i * 24, x, 26 - i * 6, t[10], 6);
+        line(x, 26 - i * 6, x + sg * 35, 6, t[10], 4);
+      }
+      for (let i = 0; i < 60; i++) {
+        let d = r(99),
+          x = X + sg * d,
+          y = round(48 * (1 - d / 98)) - r(44),
+          rr = 5 + r(14);
+        disk(x, y, rr, t[10]);
+        disk(x, y - 6, rr - 1, t[11]);
+        disk(x, y - 10, rr - 2, t[12]);
+        if (r(3) === 0) {
+          let a = r(35);
+          box(x, y, 1, a, t[10]);
+          for (let j = 0; j < a; j += 5) box(x + r(4) - 2, y + j, 3, 4, t[11]);
+        }
+      }
+    }
+  });
+}
+const scenes = maps.map((_, i) => landscape(i));
+const ship = pixels(`
+...........ddddddd
+.......ddogyyyyyyygodd
+.....doyyywppwwwppwyyyod
+...dooyywwprpwwwprpwwyyood
+..dooyywwprrpwwwprrpwwyyood
+.dgggggggggggggggggggggggggd..rr
+.oyyyyyyyyyyyyyyyyyyyyyyyyyogrrr
+.drrrrrrrddrrrrrrddrrrrrrrrd..rr
+..dbbbbbbbbbbbbbbbbbbbbbbdd
+....dddbbbbbbbbbbbbbbbdd
+.......dddbbbbbbbbbdd
+........n.........n
+.........n.......n
+......gooonnnnnnnogg..
+.......ooyyyyyyyyoorrrr
+........dgggggggdd
+.........ddddddd`);
+function scenery(z, time) {
+  c.drawImage(scenes[z], 0, 0);
+  if (z === 0 || z === 1) blit(ship, 81 + ((time * 5) % 518) - 52, 62 + sin(time * 1.3) * 3, 1);
+  if (z === 3)
+    for (let j = 0; j < 60; j++)
+      box((j * 61 + 5 * sin(time + j)) % 420, 148 - ((j * 49 + time * 26) % 150), 2, 2, '#ffdc80');
+  for (let j = 0; j < 5; j++) {
+    let x = round((time * 9 + j * 33 + 91) % 480) - 25,
+      y = round(94 + 9 * sin(j * 19 + time * 0.4));
+    let a = round(1.6 * sin(j + time * 6));
+    line(x, y, x - 3, y - a, '#42517a');
+    line(x, y, x + 3, y - a, '#42517a');
+  }
+  for (let i = 0; i < 16; i++) {
+    for (let side of [1, -1]) {
+      let x = side > 0 ? 13 : 406,
+        y = 108 - 1.5 * sin(i * 0.3 + time * 4),
+        X = x + side * i;
+      box(X, y, 1, 9 - abs(i - 9) * 0.2, '#d43446');
+      box(X, y, 1, 2, '#ffb64a');
+      if (i > 4 && i < 10) box(X, y + 4, 1, 2, '#ffdda4');
+    }
+  }
+  for (let i = 0; i < 46; i++) {
+    let x = ((i * 277 + time * (5 + (i % 8))) % 430) - 4,
+      y = (i * 47 + time * 6 + 4 * sin(i + time)) % 229;
+    box(x, y, 2 + sin(time * 5 + i), 1 + (i % 2), i % 4 === 0 ? '#ff9873' : '#fffdbcbd');
+  }
+}
+
+// Original 20-bar score. Both browser and recording use the same PCM mixer.
+const SR = 32000,
+  sounds = {};
+let ac,
+  master,
+  music,
+  mute = false,
+  cues = [];
+function synth(seconds, fn) {
+  const out = new Float32Array(round(SR * seconds)),
+    rand = rng(1295);
+  function note(at, midi, dur, gain, type = 0) {
+    let start = round(at * SR),
+      f = 440 * 2 ** ((midi - 69) / 12);
+    for (let i = 0; i < dur * SR; i++) {
+      let t = i / SR,
+        p = t * f,
+        q = p % 1,
+        v = sin(6.283185 * p),
+        e = min(1, t * 180) * (1 - t / dur) ** 2;
+      if (type === 0) v = 0.67 * v + 0.2 * sin(12.566 * p) + 0.13 * sin(18.85 * p);
+      if (type === 1) v = 0.64 * (1 - 4 * abs(q - 0.5)) + 0.36 * (q < 0.25 ? 0.95 : -0.35);
+      if (type === 2) v = sin(6.28 * (t * 53 + 2.8 * (1 - Math.exp(-30 * t))));
+      if (type === 3) v = (rand() - 0.5) * 1.8;
+      if (type === 4) v = 0.65 * sin(6.283 * p + 0.6 * sin(6.28 * p * 2.01)) + 0.35 * sin(6.28 * p * 3);
+      if (type === 5) v = sin(6.28 * p * (1 + t * 4));
+      out[(start + i) % out.length] += v * gain * e;
+    }
+  }
+  fn(note);
+  return out;
+}
+function soundtrack() {
+  if (sounds.theme) return;
+  sounds.theme = synth(40, (n) => {
+    const bass = [41, 48, 45, 43, 41, 40, 38, 43, 45, 41, 48, 43, 45, 40, 41, 43, 38, 41, 43, 48];
+    const tune = [
+      'ac-eg-ce',
+      'ged-c-ag',
+      'aec-ag-e',
+      'd-g--ged',
+      'ac-ef-ac',
+      'ge-c-b-g',
+      'af-d-fed',
+      'g---b---',
+      'a-ceag-e',
+      'f-ac-f-g',
+      'e-gecd-e',
+      'd-b-g-gb',
+      'c-e-aced',
+      'b-g-eg-b',
+      'aca-f-cd',
+      'bdg-ad-g',
+      'df-ac-fd',
+      'fag-ef-a',
+      'g-bdgedb',
+      'c---g-e-',
+    ];
+    for (let j = 0; j < 20; j++) {
+      let b = bass[j],
+        s = j * 2,
+        third = [45, 40, 38].includes(b) ? 3 : 4;
+      for (let k = 0; k < 8; k++) {
+        let t = s + k * 0.25;
+        if (k % 2 === 0) n(t, b + (k === 6 ? 7 : 0), 0.43, 0.15, 1);
+        n(t, b + [12, 12 + third, 19, 24, 19, 12 + third, 19, 24][k], 0.28, 0.085, 0);
+        if (k % 4 === 0) n(t, 35, 0.22, 0.15, 2);
+        if (k % 4 === 2) {
+          n(t, 44, 0.14, 0.066, 3);
+          n(t, 54, 0.11, 0.05);
+        }
+        if (k % 2) n(t, 40, 0.06, 0.037, 3);
+        let ch = tune[j][k],
+          a = { a: 69, b: 71, c: 72, d: 74, e: 76, f: 77, g: 79 }[ch];
+        if (a) {
+          n(t, a, 0.43, 0.103, 4);
+          n(t + 0.375, a, 0.3, 0.035, 0);
+          if (j > 7) n(t, a - 12, 0.29, 0.05, 1);
+        }
+      }
+    }
+  });
+}
+for (let [k, ns] of Object.entries({
+  tap: [74],
+  roll: [50, 57, 62],
+  tick: [76],
+  win: [72, 76, 79, 84],
+  rare: [64, 71, 76, 80, 83, 88, 92],
+  buy: [81, 88],
+  start: [48, 55, 60, 67],
+  clear: [67, 72, 76, 79, 76, 79, 84],
+  lost: [64, 59, 55, 52, 48],
+  heal: [81, 86],
+  ding: [86, 91, 98],
+})) {
+  sounds[k] = synth(1.5, (n) =>
+    ns.forEach((a, i) =>
+      n(0.09 * i, a, k === 'tap' || k === 'tick' ? 0.092 : 0.52, 0.18, k === 'roll' ? 1 : 4),
+    ),
+  );
+}
+sounds.hit = synth(0.19, (n) => {
+  n(0, 30, 0.13, 0.16, 2);
+  n(0, 30, 0.09, 0.12, 3);
+  n(0.02, 60, 0.08, 0.11, 1);
+});
+sounds.cast = synth(0.24, (n) => n(0, 65, 0.21, 0.1, 5));
+sounds.boom = synth(0.58, (n) => {
+  n(0, 29, 0.47, 0.3, 2);
+  n(0, 30, 0.4, 0.19, 3);
+});
+function play(k, loop = false) {
+  if (!ac || testing) return;
+  let a = sounds[k],
+    b = ac.createBuffer(1, a.length, SR);
+  b.copyToChannel(a, 0);
+  let s = ac.createBufferSource();
+  s.buffer = b;
+  s.loop = loop;
+  s.connect(master);
+  s.start();
+  return s;
+}
+function audioOn() {
+  if (testing) return;
+  if (!ac) {
+    ac = new AudioContext();
+    master = ac.createGain();
+    master.connect(ac.destination);
+    soundtrack();
+    music = play('theme', true);
+  }
+  master.gain.value = mute ? 0 : 0.8;
+  if (ac.state === 'suspended') ac.resume();
+}
+function fx(k) {
+  if (testing) {
+    cues.push([demoT, k]);
+    return;
+  }
+  if (!mute) play(k);
+}
+function mix() {
+  soundtrack();
+  let a = sounds.theme.slice();
+  for (let [t, k] of cues) {
+    let p = round(t * SR);
+    for (let i = 0; i < sounds[k].length && p + i < a.length; i++) a[p + i] += sounds[k][i];
+  }
+  return Int16Array.from(a, (v, i) =>
+    round(31000 * Math.tanh(v * 1.65) * min(1, (a.length - i) / (SR * 0.6))),
+  );
+}
+sounds.charge = synth(0.42, (n) => {
+  n(0, 44, 0.34, 0.09, 5);
+  n(0.08, 65, 0.26, 0.08, 4);
+  n(0.2, 72, 0.2, 0.06, 4);
+});
+sounds.dispel = synth(0.42, (n) => {
+  n(0, 91, 0.16, 0.13, 4);
+  n(0.06, 84, 0.21, 0.12, 4);
+  n(0.11, 79, 0.27, 0.1, 4);
+});
+for (const [key, pitch] of [
+  ['焰', 35],
+  ['雷', 53],
+  ['影', 44],
+]) {
+  sounds['spell' + key] = synth(0.6, (n) => {
+    n(0, pitch, 0.38, 0.2, 2);
+    n(0.02, pitch, 0.34, 0.16, 3);
+    n(0.02, pitch + 12, 0.3, 0.13, 1);
+    n(0.11, pitch, 0.39, 0.1, 4);
+  });
+}
+
+// 队列决定出场的怪物。只有配置了技能的怪物才能锁定红圈。
+const waves = [
+  ['初行', '00', 1, 1],
+  ['先锋', '101', 1.72, 1.6],
+  ['战鼓响', '10鼓01', 2.02, 2.05],
+  ['抢滩', '20焰000', 1.84, 2.1],
+  ['熔岩兽王', '熔鼓1', 1.55, 1.82],
+  ['绕后', '1影1231', 1.54, 1.62],
+  ['铁壁', '31盾1302', 1.42, 1.55],
+  ['夹击', '3影鼓23210', 1.43, 1.55],
+  ['破阵', '1焰盾0110', 1.25, 1.42],
+  ['暮光兽王', '暮盾123', 1.13, 1.12],
+  ['潮生', '1雷泉03110', 1.19, 1.32],
+  ['月蚀', '3雷鼓32121', 1.31, 1.46],
+  ['双生', '3影泉2鼓123', 1.17, 1.25],
+  ['星屑', '0雷盾02002', 1.18, 1.35],
+  ['星蚀兽王', '蚀2泉310', 1.1, 1.11],
+  ['赤潮', '2焰鼓3盾231', 1.08, 1.11],
+  ['潮汐', '3雷盾2泉323', 1.105, 1.15],
+  ['逆风', '2影鼓1泉233', 1.15, 1.19],
+  ['破晓', '10焰鼓1100', 1.16, 1.2],
+  ['赤月魔皇', '魔1盾3鼓12', 0.825, 0.708],
+].map(([name, line, hp, attack]) => ({ name, line, hp, attack }));
+const support = {
+  鼓: { id: 1, tip: '其他敌人普攻 +48%' },
+  盾: { id: 3, tip: '其他敌人减伤 42%' },
+  泉: { id: 2, tip: '每 3 秒群疗 8%' },
+};
+function wave() {
+  return waves[G.wave - 1];
+}
+function aura(k, u) {
+  return foesNow.some((f) => f !== u && f.hp > 0 && f.role === k);
+}
+function mark(i) {
+  if (mode !== 'prep' || modal) return;
+  G.mark = G.mark === i ? null : i;
+  fx('tap');
+  save();
+}
+const attacks = {
+  焰: { side: '前', icon: 'flame', hue: '#ff622c', light: '#ffea76', order: (u) => -u.sx },
+  雷: { side: '中', icon: 'bolt', hue: '#6281ff', light: '#aafaff', order: (u) => abs(u.sx - 100) },
+  影: { side: '后', icon: 'moon', hue: '#ae43eb', light: '#f9cbff', order: (u) => u.sx },
+};
+const casters = {
+  焰: { name: '焰角兽', element: '焰' },
+  雷: { name: '雷羽枭', element: '雷' },
+  影: { name: '夜幕蝠', element: '影' },
+  熔: { name: '熔岩兽王', element: '焰', guardian: 0 },
+  暮: { name: '暮光兽王', element: '影', guardian: 1 },
+  蚀: { name: '星蚀兽王', element: '雷', guardian: 2 },
+  魔: { name: '赤月魔皇', element: '影', guardian: 3 },
+};
+const firstCast = 2.4,
+  castInterval = 5.5,
+  windup = 1.05;
+function createSpell(monster, level) {
+  const type = attacks[monster.element];
+  const targets = [...units].sort((a, b) => type.order(a) - type.order(b)).slice(0, 2);
+  return {
+    ...type,
+    name: monster.name,
+    element: monster.element,
+    damage: 70 + level * 19 + (monster.guardian != null ? 38 : 0),
+    targets,
+    losses: Object.fromEntries(targets.map((v) => [v.i, 0])),
+    remaining: firstCast,
+    casts: 0,
+    dealt: 0,
+    charging: false,
+    strike: 0,
+    struck: [],
+    interrupted: 0,
+    reason: '',
+  };
+}
+function castingEnemy() {
+  return foesNow.find((u) => u.spell && u.hp > 0 && u.spell.targets.some((v) => v.hp > 0));
+}
+function stopSpell(u) {
+  const s = u.spell;
+  if (!s || !s.targets.length) return;
+  if (s.targets.some((a) => a.hp > 0)) {
+    s.reason = s.charging ? '施法中断' : '红圈解除';
+    s.interrupted = 0.92;
+    fx('dispel');
+    burst(u.x, u.y - 24, mint, 15);
+  }
+  s.targets = [];
+  s.struck = [];
+  s.strike = 0;
+  s.charging = false;
+  s.remaining = 0;
+}
+// 施法阶段由怪物自己的行动驱动。蓄力中暂停移动和普攻，目标不在中途替换。
+function castSpell(u, dt) {
+  const s = u.spell;
+  if (!s || u.hp <= 0) return false;
+  if (!s.targets.some((v) => v.hp > 0)) {
+    s.charging = false;
+    return false;
+  }
+  s.remaining -= dt;
+  if (s.remaining > windup) return false;
+  if (!s.charging) {
+    s.charging = true;
+    u.atkT = 0;
+    u.moving = false;
+    fx('charge');
+  }
+  if (s.remaining <= 1e-8) {
+    s.charging = false;
+    s.casts++;
+    s.remaining += castInterval;
+    s.strike = 0.32;
+    u.cd = max(u.cd, 0.38);
+    s.struck = s.targets.filter((v) => v.hp > 0);
+    for (const v of s.struck) {
+      const before = v.hp;
+      hit(u, v, s.damage);
+      s.dealt += before - v.hp;
+      s.losses[v.i] += before - v.hp;
+      burst(v.x, v.y - 8, s.light, 10);
+    }
+    shake = max(shake, 2);
+    fx('spell' + s.element);
+  }
+  return true;
+}
+
+// 只保留战报需要的数值，避免把目标对象或下波的技能带进存档。
+function spellReport() {
+  const s = foesNow.find((u) => u.spell)?.spell;
+  if (!s) return null;
+  const { name, icon, side, casts, dealt, losses, reason, charging } = s;
+  return { wave: G.wave, name, icon, side, casts, dealt, losses: { ...losses }, reason, charging };
+}
+
+// 试玩文件由构建脚本嵌入第 11 波的局面，远征使用正常存档。
+const practice = null;
+const testing = location.search.includes('test');
+let G,
+  mode,
+  modal = '',
+  demo = false,
+  demoT = 0,
+  clock = 0,
+  random,
+  spin,
+  foesNow,
+  units,
+  shots,
+  dust,
+  pops,
+  shake,
+  phase,
+  toast,
+  notice,
+  selected = 0,
+  speed = 1,
+  reduced = matchMedia('(prefers-reduced-motion: reduce)').matches,
+  recorded;
+const crewNames = ['铁盔卫', '烛火师', '青羽猎手', '铃音医师', '夜幕巫师', '羽冠骑士'];
+const roles = [
+  '前排 · 减伤 25%',
+  '远程 · 爆裂溅射',
+  '远程 · 快速连射',
+  '远程 · 治疗队友',
+  '远程 · 汲取生命',
+  '前排 · 横扫群敌',
+];
+const stats = [
+  [218, 27, 39, 0.87],
+  [105, 39, 142, 1.22],
+  [114, 19, 171, 0.55],
+  [125, 20, 155, 1.04],
+  [124, 42, 130, 1.12],
+  [170, 35, 48, 0.88],
+];
+const quality = ['普通', '精良', '稀有', '传说', '星耀'],
+  colors = [white, mint, sky, gold, '#f5a6ff'];
+const perks = [
+  ['焰心', '全队攻击 +15%', 'flame'],
+  ['晨露', '全队生命 +25%', 'heart'],
+  ['追风', '攻击速度 +15%', 'boot'],
+  ['金铃', '每波多得 65 金币', 'bell'],
+  ['棘刺', '伤害吸血 +8%', 'leaf'],
+  ['月蚀', '暴击几率 +18%', 'moon'],
+  ['羽护', '每波抵挡首次伤害', 'wing'],
+  ['星芒', '精良以上几率 +15%', 'star'],
+  ['雷鸣', '每四击落雷追伤', 'bolt'],
+  ['团结', '每位队友增伤 2%', 'paw'],
+  ['秘典', '全队每波经验 +2', 'book'],
+  ['灵泉', '每波多得 1 晶石', 'gem'],
+];
+const runes = [
+  ['烈焰', '攻击 +22%', 'flame'],
+  ['神速', '攻速 +18%', 'boot'],
+  ['坚韧', '生命 +45%', 'heart'],
+  ['汲取', '吸血 +16%', 'moon'],
+  ['雷击', '暴击率 +25%', 'bolt'],
+];
+const goods = [
+  ['磨爪石', '全队攻击 +6%', 'paw', 3],
+  ['云绒甲', '全队生命 +10%', 'helm', 3],
+  ['星之砂', '全队经验 +6', 'star', 2],
+  ['补给箱', '获得 220 金币', 'coin', 2],
+  ['修复铃', '回复 1 点生命', 'heart', 4],
+];
+const clamp = (a, b, d) => max(b, min(a, d)),
+  pick = (a) => a[floor(random() * a.length)],
+  zone = () => floor((G.wave - 1) / 5),
+  boss = () => G.wave % 5 === 0;
+function hero(id, q = 0) {
+  return { id, q, xp: 0, rank: 1, runes: [], total: 0 };
+}
+function fresh(seed = Date.now()) {
+  random = rng(seed);
+  G = {
+    wave: 1,
+    life: 6,
+    coins: 360,
+    gems: 3,
+    party: [hero(0)],
+    perks: [],
+    shop: [0, 0, 0, 0, 0],
+    bought: [],
+    rolls: 0,
+    redo: 1,
+    miss: 0,
+    rollCount: 0,
+    kills: 0,
+    board: [2, 0, 1, 3, 5, 4, 1, 2, 0],
+    choice: [],
+    won: 0,
+    mark: null,
+  };
+  mode = 'prep';
+  modal = '';
+  phase = shake = 0;
+  toast = null;
+  notice = null;
+  spin = null;
+  shots = [];
+  dust = [];
+  pops = [];
+  speed = 1;
+  selected = 0;
+  deploy();
+}
+const count = (a, k) => a.filter((j) => j === k).length,
+  has = (k) => +G.perks.includes(k);
+function level(h) {
+  return min(20, 1 + floor(h.xp / 6));
+}
+function info(h) {
+  let [hp, atk, range, delay] = stats[h.id],
+    up = 1 + 0.07 * (level(h) - 1) + 0.24 * h.q + 0.16 * min(3, h.rank - 1) + 0.025 * max(0, h.rank - 4),
+    r = (k) => count(h.runes, k);
+  return {
+    hp: round(hp * up * (1 + 0.25 * has(1) + 0.1 * G.shop[1] + 0.45 * r(2))),
+    atk: round(
+      atk *
+        up *
+        (1 + 0.15 * has(0) + 0.06 * G.shop[0] + 0.22 * r(0) + 0.02 * (G.party.length - 1) * has(9)),
+    ),
+    range,
+    delay: delay / (1 + 0.15 * has(2) + 0.18 * r(1)),
+    crit: min(1, 0.08 + 0.18 * has(5) + 0.25 * r(4)),
+    leech: 0.08 * has(4) + 0.16 * r(3) + (h.id === 4 ? 0.24 : 0),
+  };
+}
+function msg(str, col = gold, time = 1.85) {
+  toast = { str, col, t: time };
+}
+function cost() {
+  return 100 + 50 * G.rolls;
+}
+function probability() {
+  let n = zone(),
+    v = has(7) * 15;
+  return [74 - n * 5 - v, 19 + n * 2 + v * 0.6, 5 + n * 2 + v * 0.3, 1.6 + n + v * 0.1, 0.4];
+}
+function rarity() {
+  let p = random() * 100;
+  return probability().findIndex((n) => (p -= n) <= 0);
+}
+function add(id, q) {
+  let h = hero(id, max(0, q)),
+    i = G.party.length;
+  if (i < 8) G.party.push(h);
+  else {
+    let candidates = G.party.filter((a) => a.id === id).sort((a, b) => a.rank - b.rank);
+    if (!candidates.length) {
+      G.coins += 60;
+      return '满员转化 +60 金';
+    }
+    h = candidates[0];
+    h.rank++;
+    h.q = max(h.q, q);
+    h.xp += 3;
+    i = G.party.indexOf(h);
+  }
+  deploy();
+  let u = units[i];
+  burst(u.x, u.y - 13, colors[h.q], 24);
+  u.spawn = 0.82;
+  return crewNames[id] + ' · ' + (h.rank > 1 ? '融合 +1' : quality[h.q]);
+}
+function roll(col = -1) {
+  if (mode !== 'prep' || modal) return;
+  if (col < 0) {
+    if (G.coins < cost()) {
+      msg('金币不足，出战可获得补给', rose);
+      return;
+    }
+    G.coins -= cost();
+    G.rolls++;
+    G.rollCount++;
+  } else if (!G.redo || !G.rolls) {
+    msg('先拉杆招募，每波可补摇一列', white);
+    return;
+  } else G.redo--;
+  let b = G.board.map((k, i) => (col < 0 || i % 3 === col ? floor(random() * 6) : k));
+  if (col < 0) {
+    if (G.miss >= 2 || G.rollCount === 1) {
+      let k = pick(b);
+      for (let i = 0; i < 3; i++) b[i * 3 + floor(random() * 3)] = k;
+    }
+    if (random() < 0.004) b.fill(pick(b));
+    if (demo)
+      b =
+        [
+          [1, 3, 2, 2, 1, 0, 4, 5, 1],
+          [2, 4, 3, 0, 2, 4, 3, 2, 5],
+          [3, 1, 0, 5, 3, 2, 1, 4, 3],
+          [5, 5, 5, 5, 5, 5, 5, 5, 5],
+        ][G.rollCount - 1] || b;
+  }
+  spin = { col, b, t: 0, end: col < 0 ? 1.16 : 0.67, stops: 0 };
+  mode = 'spin';
+  notice = null;
+  toast = null;
+  fx('roll');
+}
+function settle() {
+  let { b, col } = spin,
+    m = [],
+    names = [],
+    best = 0;
+  for (let i = 0; i < 6; i++) {
+    let n = count(b, i),
+      old = col < 0 ? 0 : floor(count(G.board, i) / 3);
+    if (n < 3 || floor(n / 3) <= old) continue;
+    m.push(i);
+    for (let f = old; f < (n === 9 ? 7 : floor(n / 3)); f++) {
+      let q = max(rarity(), n === 9 && f === 0 ? 3 : n >= 6 ? 1 : 0);
+      if (demo && G.rollCount === 1) q = 2;
+      best = max(q, best);
+      names.push(add(i, q));
+    }
+  }
+  G.board = b;
+  mode = 'prep';
+  spin = null;
+  G.miss = names.length ? 0 : G.miss + 1;
+  notice = { m, t: 2.2, jackpot: b.every((v) => v === b[0]) };
+  if (!names.length) {
+    msg(G.redo ? '差一点！点列下方的箭头补摇' : '没有三枚相同图标', white);
+    fx('tap');
+  } else {
+    let jackpot = b.every((v) => v === b[0]);
+    shake = jackpot ? 5 : 1.5;
+    msg(jackpot ? '满盘大奖！  七连招募' : names.join('   '), colors[best], 2.15);
+    fx(best > 1 || jackpot ? 'rare' : 'win');
+    if (jackpot) for (let i = 0; i < 11; i++) burst(i * 42, 60, colors[i % 5], 15);
+  }
+}
+const pos = [
+  [158, 205],
+  [83, 183],
+  [116, 208],
+  [30, 202],
+  [123, 176],
+  [73, 213],
+  [44, 175],
+  [167, 173],
+];
+function deploy() {
+  let order = G.party.map((h, i) => i).sort((a, b) => info(G.party[a]).range - info(G.party[b]).range);
+  let slots = [0, 4, 2, 1, 5, 7, 6, 3];
+  if (G.form) while (G.form.length < G.party.length) G.form.push(slots.find((s) => !G.form.includes(s)));
+  units = G.party.map((h, i) => {
+    let slot = G.form ? G.form[i] : slots[order.indexOf(i)],
+      [x, y] = pos[slot],
+      a = info(h);
+    return {
+      ...a,
+      x,
+      y,
+      slot,
+      sx: x,
+      sy: y,
+      h,
+      i,
+      id: h.id,
+      max: a.hp,
+      cd: i * 0.07,
+      damage: 0,
+      ward: has(6),
+      hits: 0,
+    };
+  });
+  const w = G.wave,
+    spec = wave();
+  const scale = 1 + 0.215 * (w - 1) + 0.043 * (w - 1) ** 2;
+  foesNow = Array.from(spec.line, (role, i) => {
+    const monster = casters[role],
+      big = monster?.guardian != null;
+    const id = big ? 4 : monster ? 2 : (support[role]?.id ?? Number(role));
+    const baseHP = big
+      ? 420 + 44 * monster.guardian
+      : monster
+        ? 62
+        : support[role]
+          ? 56
+          : [49, 70, 42, 89][id];
+    const hp = round(baseHP * scale * spec.hp);
+    const x = [288, 334, 378, 286, 379, 248, 332, 248][i],
+      y = [200, 178, 180, 174, 210, 211, 211, 178][i];
+    return {
+      id,
+      i,
+      enemy: true,
+      role,
+      spell: monster ? createSpell(monster, w) : null,
+      pulse: role === '泉' ? 3 : null,
+      big,
+      x,
+      y,
+      sx: x,
+      sy: y,
+      hp,
+      max: hp,
+      atk: round(
+        (big ? 25 : [10, 13, 15, 18][id]) * spec.attack * (1 + 0.21 * (w - 1) + 0.014 * (w - 1) ** 2),
+      ),
+      range: support[role] ? 155 : id === 2 ? 114 : big ? 38 : 22,
+      delay: big ? 1.2 : 1.25,
+      cd: 0.2 + i * 0.09,
+      hits: 0,
+    };
+  });
+}
+function burst(x, y, col, n = 8) {
+  for (let j = 0; j < n; j++) {
+    let v = 18 + Math.random() * 51,
+      a = Math.random() * PI * 2;
+    dust.push({
+      x,
+      y,
+      dx: v * cos(a),
+      dy: v * sin(a) - 27,
+      col: j % 3 === 0 ? white : col,
+      t: 0.25 + Math.random() * 0.45,
+    });
+  }
+}
+function float(u, str, col, crit = false) {
+  let x = u.x + ((u.hits % 3) - 1) * 8,
+    y = u.y - (u.big ? 70 : 36);
+  if (!crit && String(str).startsWith('+') && +str < 4) return;
+  for (let i = 0; i < 4 && pops.some((p) => abs(p.x - x) < 19 && abs(p.y - y) < 12); i++) y -= 13;
+  if (y < 55) return;
+  pops.push({ x, y, str, col, t: 0.58, crit });
+}
+function fight() {
+  if (modal || mode !== 'prep') return;
+  mode = 'battle';
+  phase = 0;
+  toast = null;
+  notice = null;
+  deploy();
+  fx('start');
+}
+function heal(u, a) {
+  let v = min(u.max - u.hp, round(a));
+  if (v > 0 && u.hp > 0) {
+    u.hp += v;
+    float(u, '+' + v, mint);
+    burst(u.x, u.y - 10, mint, 4);
+  }
+}
+function hit(u, v, dmg, crit = false) {
+  if (v.hp <= 0) return;
+  if (v.ward) {
+    v.ward = 0;
+    float(v, '格挡', sky);
+    return;
+  }
+  if (v.enemy && aura('盾', v)) dmg *= 0.58;
+  if (v.enemy && v.i === G.mark) dmg *= 1.18;
+  let n = max(1, round(dmg * (!v.enemy && v.id === 0 ? 0.75 : 1)));
+  if (!u.enemy) {
+    u.damage += min(n, v.hp);
+    if (u.leech) heal(u, n * u.leech);
+  }
+  v.hp = max(0, v.hp - n);
+  v.flash = 0.13;
+  v.push = 0.17;
+  float(v, n + (crit ? '!' : ''), v.enemy ? (crit ? gold : white) : rose, crit);
+  burst(v.x, v.y - 12, crit ? gold : v.enemy ? rose : sky, crit ? 11 : 5);
+  if (!v.hp) {
+    burst(v.x, v.y - 8, v.enemy ? '#c658fa' : mint, 16);
+    v.dead = 0.36;
+    if (v.enemy) {
+      G.kills++;
+      stopSpell(v);
+    }
+  }
+  if ((v.big && !v.hp) || (u.big && crit)) {
+    shake = 4;
+    fx('boom');
+  } else if (crit) shake = 1.5;
+}
+function impact(u, v, crit) {
+  let dmg = u.atk * (crit ? 1.86 : 1);
+  if (u.enemy && aura('鼓', u)) dmg *= 1.48;
+  hit(u, v, dmg, crit);
+  if ((!u.enemy && (u.id === 1 || u.id === 5)) || (u.big && crit)) {
+    let a = u.enemy ? units : foesNow;
+    for (let b of a) if (v !== b && abs(b.x - v.x) < (u.big ? 110 : 42)) hit(u, b, dmg * 0.52);
+  }
+  if (!u.enemy && has(8) && u.hits % 4 === 0) {
+    hit(u, v, u.atk * 0.95, true);
+    v.zap = 0.2;
+  }
+  fx('hit');
+}
+function act(u, dt) {
+  if (u.hp <= 0) return;
+  if (u.role === '泉') {
+    u.pulse -= dt;
+    if (u.pulse <= 0) {
+      for (const other of foesNow) if (other !== u) heal(other, other.max * 0.08);
+      u.pulse += 3;
+    }
+  }
+  if (u.spell && castSpell(u, dt)) return;
+  let targets = (u.enemy ? units : foesNow).filter((a) => a.hp > 0);
+  if (!targets.length) return;
+  let dist = (b) => hypot(u.x - b.x, (u.y - b.y) * 0.67),
+    v = targets.sort((a, b) => dist(a) - dist(b))[0];
+  const priority = !u.enemy && G.mark != null ? foesNow[G.mark] : null;
+  if (priority?.hp > 0 && (u.range > 60 || dist(priority) <= u.range)) v = priority;
+  u.cd -= dt;
+  u.moving = false;
+  if (u.atkT > 0) return;
+  u.face = v.x < u.x;
+  if (dist(v) > u.range + (v.big ? 11 : 0) + (v === priority && u.range > 60 ? 55 : 0)) {
+    let step = ((u.enemy ? 23 : 48) * dt) / dist(v);
+    u.x += (v.x - u.x) * step;
+    u.y += (v.y - u.y) * step * 0.6;
+    u.moving = true;
+    return;
+  }
+  if (u.cd <= 0) {
+    u.cd = u.delay;
+    u.atkT = 0.28;
+    u.hits++;
+    if (!u.enemy && u.id === 3) {
+      let a = units
+        .filter((b) => b.hp > 0 && b.hp < b.max)
+        .sort((a, b) => a.hp / a.max - b.hp / b.max)[0];
+      if (a && u.hits % 2) {
+        heal(a, u.atk * 1.8);
+        fx('heal');
+        return;
+      }
+    }
+    let crit = u.big ? u.hits % 3 === 0 : random() < (u.crit || 0.04);
+    if (u.range > 60) {
+      shots.push({ u, v, crit, x: u.x, y: u.y - 16, t: 0, d: dist(v) / 270 });
+      fx('cast');
+    } else impact(u, v, crit);
+  }
+}
+function income() {
+  return 181 + G.wave * 4 + 65 * has(3);
+}
+function resolve(win) {
+  G.report = units.map((u) => [u.id, u.damage, u.hp]);
+  G.skillReport = spellReport();
+  mode = win ? 'win' : 'lost';
+  phase = 0;
+  fx(win ? 'clear' : 'lost');
+  shots = [];
+  if (win) {
+    G.won++;
+    G.coins += income();
+    G.gems += 1 + has(11) + 2 * boss();
+    for (let u of units) {
+      u.h.total += u.damage;
+      u.h.xp += 3 + has(10) * 2 + +(u.hp > 0);
+    }
+  } else {
+    G.life--;
+    G.coins += 135;
+    G.gems++;
+  }
+}
+function choices() {
+  let a = perks.map((v, i) => i).filter((i) => !has(i));
+  G.choice = [];
+  while (a.length && G.choice.length < 3) G.choice.push(a.splice(floor(random() * a.length), 1)[0]);
+}
+function advance() {
+  if ((mode === 'win' && G.wave === 20) || !G.life) {
+    mode = 'end';
+    phase = 0;
+    if (!testing && !demo && !practice)
+      try {
+        localStorage.removeItem('skyCats.v1');
+      } catch {}
+    return;
+  }
+  let prize = mode === 'win' && [1, 3, 5, 8, 10, 13, 15, 18].includes(G.wave);
+  if (mode === 'win') {
+    G.wave++;
+    G.mark = null;
+  }
+  G.rolls = 0;
+  G.redo = 1;
+  G.bought = [];
+  mode = 'prep';
+  notice = null;
+  phase = 0;
+  deploy();
+  if (prize) {
+    choices();
+    modal = 'prize';
+  }
+  save();
+}
+function choose(i) {
+  if (modal !== 'prize' || G.choice[i] == null) return;
+  G.perks.push(G.choice[i]);
+  G.choice = [];
+  fx('ding');
+  modal = '';
+  deploy();
+  save();
+}
+function capped(i) {
+  return i < 2 && G.shop[i] >= 5;
+}
+function buy(i) {
+  let price = goods[i][3];
+  if (G.bought.includes(i) || capped(i)) return;
+  if (G.gems < price || (i === 4 && G.life >= 6)) {
+    msg(G.gems < price ? '晶石不足' : '生命已满', rose);
+    return;
+  }
+  G.gems -= price;
+  G.bought.push(i);
+  G.shop[i]++;
+  if (i === 2) G.party.forEach((a) => (a.xp += 6));
+  if (i === 3) G.coins += 220;
+  if (i === 4) G.life++;
+  deploy();
+  fx('buy');
+  save();
+}
+function engrave(i) {
+  let h = G.party[selected];
+  if (h.runes.includes(i)) {
+    msg('这名伙伴已有该刻印');
+    return;
+  }
+  if (h.runes.length >= min(5, 1 + floor((level(h) - 1) / 3))) {
+    msg('下个刻印槽在 Lv.' + (1 + h.runes.length * 3) + ' 解锁');
+    return;
+  }
+  if (G.gems < 2) {
+    msg('需要 2 枚晶石', rose);
+    return;
+  }
+  h.runes.push(i);
+  G.gems -= 2;
+  fx('buy');
+  deploy();
+  save();
+}
+function save() {
+  if (!demo && !testing && !practice && mode === 'prep')
+    try {
+      localStorage.setItem('skyCats.v1', JSON.stringify(G));
+    } catch {}
+}
+function update(dt) {
+  clock += dt;
+  if (demo) {
+    demoT += dt;
+    pilot();
+  }
+  if (toast && (toast.t -= dt) < 0) toast = null;
+  if (modal) return;
+  if (notice) notice.t -= dt;
+  if (mode === 'battle') {
+    // 反馈按屏幕时间播放，加速战斗时也留出看清技能的时间。
+    for (const u of foesNow)
+      if (u.spell) {
+        u.spell.strike = max(0, u.spell.strike - dt);
+        u.spell.interrupted = max(0, u.spell.interrupted - dt);
+      }
+    dt *= speed;
+  }
+  phase += dt;
+  shake = max(0, shake - 10 * dt);
+  for (let u of [...units, ...foesNow])
+    for (let a of ['flash', 'push', 'atkT', 'spawn', 'dead', 'zap']) if (u[a] > 0) u[a] -= dt;
+  for (let p of dust) {
+    p.x += p.dx * dt;
+    p.y += p.dy * dt;
+    p.dy += 160 * dt;
+    p.t -= dt;
+  }
+  for (let p of pops) {
+    p.y -= dt * 31;
+    p.t -= dt;
+  }
+  dust = dust.filter((a) => a.t > 0);
+  pops = pops.filter((a) => a.t > 0);
+  if (mode === 'spin') {
+    spin.t += dt;
+    if (spin.t >= spin.end) {
+      fx('tick');
+      settle();
+      save();
+    } else if (spin.col < 0 && spin.t > 0.68 + 0.24 * spin.stops) {
+      spin.stops++;
+      fx('tick');
+    }
+  } else if (mode === 'battle') {
+    // 蓄力期间停在原地。同帧抵达的攻击先结算，施法者倒下就不会再出招。
+    const charging = [];
+    for (const u of [...units, ...foesNow]) {
+      if (u.spell?.charging) charging.push(u);
+      else act(u, dt);
+    }
+    for (let list of [units, foesNow])
+      for (let a of list)
+        for (let b of list) {
+          if (a === b || !a.hp || !b.hp) continue;
+          let dx = a.x - b.x,
+            dy = a.y - b.y,
+            l = hypot(dx, dy * 1.4);
+          if (l < 25) {
+            let k = ((28 - l) * dt * 5) / max(1, l);
+            a.x = clamp(a.x + dx * k, 20, 399);
+            a.y = clamp(a.y + dy * k, 174, 215);
+          }
+        }
+    shots = shots.filter((a) => {
+      a.t += dt;
+      if (a.t < a.d) return true;
+      impact(a.u, a.v, a.crit);
+      return false;
+    });
+    for (const u of charging) act(u, dt);
+    if (!foesNow.some((a) => a.hp)) resolve(true);
+    else if (!units.some((a) => a.hp) || phase > 50) resolve(false);
+  } else if ((mode === 'win' || mode === 'lost') && phase > 1.65 && (!practice || demo)) advance();
+}
+
+const steel = ['#7580aa', '#464669', '#282544', '#19192f'],
+  brass = ['#fff4ac', '#efb555', '#ad6035', '#623543'],
+  wood = ['#db8460', '#995046', '#653444', '#3e2438'],
+  jade = ['#a7fff0', '#46e6c3', '#138880', '#164461'],
+  red = ['#ffd48a', '#ff8951', '#df3b40', '#882741'];
+function cut(x, y, w, h, b, col) {
+  box(x + b, y, w - 2 * b, h, col);
+  box(x, y + b, w, h - 2 * b, col);
+  if (b >= 6) box(x + 3, y + 3, w - 6, h - 6, col);
+}
+function rim(x, y, w, h, p = steel, fill = p[2]) {
+  cut(x - 3, y - 3, w + 6, h + 8, 9, ink);
+  cut(x, y, w, h, 7, p[3]);
+  cut(x, y, w, h - 4, 7, p[1]);
+  cut(x + 2, y, w - 4, 3, 2, p[0]);
+  cut(x + 4, y + 4, w - 8, h - 10, 4, fill);
+}
+function well(x, y, w, h) {
+  cut(x, y + 2, w, h, 5, '#535075');
+  cut(x, y, w, h, 5, ink);
+  cut(x + 3, y + 4, w - 6, h - 7, 3, '#211e38');
+}
+function txt(str, x, y, size = 20, col = white, align = 'center', stroke = 0, limit = 1150) {
+  c.font = '900 ' + size + 'px "PingFang SC","Microsoft YaHei","Heiti SC",sans-serif';
+  c.textAlign = align;
+  c.textBaseline = 'middle';
+  c.lineJoin = 'round';
+  if (stroke) {
+    c.lineWidth = stroke;
+    c.strokeStyle = ink;
+    c.strokeText(str, round(x), round(y) + 1, limit);
+  }
+  c.fillStyle = col;
+  c.fillText(str, round(x), round(y), limit);
+}
+function num(a, x, y, s, col = white, align = 'center') {
+  c.font = 'bold ' + s + 'px Menlo,monospace';
+  c.textAlign = align;
+  c.textBaseline = 'middle';
+  c.fillStyle = ink;
+  c.fillText(a, x, y + 2);
+  c.fillStyle = col;
+  c.fillText(a, x, y);
+}
+function stud(x, y, p = brass) {
+  box(x - 5, y - 3, 10, 8, ink);
+  box(x - 3, y - 5, 6, 11, ink);
+  box(x - 3, y - 3, 7, 7, p[2]);
+  box(x - 3, y - 3, 6, 5, p[1]);
+  box(x - 2, y - 3, 4, 2, p[0]);
+}
+function jewel(x, y, r = 6, p = jade) {
+  for (let i = -r; i <= r; i++) {
+    let d = r - abs(i);
+    box(x - d - 2, y + i, 5 + 2 * d, 1, ink);
+    box(x - d, y + i, 2 * d + 1, 1, i < 0 ? p[1] : p[2]);
+    box(x - d, y + i, d, 1, i < 0 ? p[0] : p[1]);
+  }
+}
+function trim(x, y, w) {
+  box(x, y, w, 2, '#8c5160');
+  box(x, y + 2, w, 2, '#463553');
+  jewel(x + w / 2, y, 5, brass);
+}
+function inside(x, y, w, h) {
+  return mx >= x && mx < x + w && my >= y && my < y + h;
+}
+let buttons = [],
+  mx = -1,
+  my = -1,
+  pressed = false;
+function hot(x, y, w, h, fn) {
+  if (!fn) return false;
+  buttons.push({ x, y, w, h, fn });
+  return !demo && inside(x, y, w, h);
+}
+function btn(x, y, w, h, label, fn, p = steel, k = '', size = 21) {
+  let hover = hot(x, y, w, h, fn);
+  y += hover && pressed ? 3 : 0;
+  rim(x, y, w, h, p, grad(y, h, p[1], p[2], p[2]));
+  if (p !== steel) {
+    box(x + 7, y + 5, w - 14, 3, p[0] + '88');
+    box(x + 7, y + h - 10, w - 14, 3, p[3] + '80');
+  }
+  if (k) icon(k, label ? x + 26 : x + w / 2, y + h / 2 - 1, k === 'shop' ? 2.2 : 1.8);
+  if (label)
+    txt(
+      label,
+      x + w / 2 + (k ? 15 : 0),
+      y + h / 2 - 1,
+      size,
+      p === brass ? '#532739' : white,
+      'center',
+      p === brass ? 0 : 4,
+      w - (k ? 48 : 12),
+    );
+  if (hover) cut(x + 1, y + 1, w - 2, h - 4, 6, '#fff9cf2a');
+}
+const mask = pixels(
+  `
+.gg...................gg
+.ygg.................ggy
+.yogg...ggggggg.....ggog
+.yopgggoyyyyyyyogggggpog
+.goppgooggggggggooggppog
+.goggoooooyyyoooooogggoo
+.ogyyyggggywygggggyyyggo
+.ogykkkygoygyoogykkkygo
+.gykcttkyggggggykcttkyg
+.gykctekyggggggykctekyg
+.ogykkkygoooooggykkkygo
+.dogyyygooooodoogy yygod
+.doooggggdgggdgggggoood
+.ooyyykkgyyyyyygkkyyyoo
+.ogywykkgyyyyyygkkywygo
+.oywwwkkwwwwwwwwkkwwgyo
+oywwppwwwbbwwbbwwwppwwyo
+oywwwwwwwwwbbwwwwwwwwwyo
+..gowwwwwwwwwwwwwwwwog
+....godwwwwwwwwwwdog
+......bbddddddddbb`.replace('gy yy', 'gyyy'),
+);
+const bezel = layer(1280, 720, () => {
+  box(0, 0, 1280, 720, '#19182e');
+  for (let j = -15; j < 36; j++)
+    for (let i = 0; i < 18; i++) {
+      let x = j * 48 + (i % 2) * 24,
+        y = i * 42;
+      cut(x, y, 44, 38, 6, '#22203a');
+      cut(x + 3, y + 3, 38, 30, 6, '#201e36');
+    }
+  rim(395, 12, 874, 60, steel, '#292841');
+  rim(396, 80, 872, 516, brass, '#4c2b39');
+  rim(404, 88, 856, 500, wood, ink);
+  rim(396, 608, 872, 98, steel, '#302b49');
+  for (let x of [403, 1260]) for (let y of [88, 587]) stud(x, y);
+  rim(16, 39, 351, 494, wood, '#47253b');
+  for (let x of [24, 328]) {
+    rim(x, 104, 30, 328, brass, '#753948');
+    for (let y = 127; y < 432; y += 48) stud(x + 15, y);
+  }
+  rim(32, 127, 307, 310, brass, '#693340');
+  well(41, 139, 289, 263);
+  for (let i = 0; i < 3; i++) {
+    let x = 45 + i * 95;
+    box(x, 144, 91, 254, grad(144, 254, '#b28273', '#f4d39c', '#fff2c9', '#fbdca9', '#b18372'));
+    box(x + 2, 146, 3, 249, '#fff7d04a');
+    for (let y of [227, 312]) box(x + 3, y, 85, 2, '#aa785b56');
+  }
+  for (let x of [31, 318]) {
+    for (let i = 0; i < 13; i++)
+      box(x + (x === 31 ? i : 12 - i), 257 + i, 3, 27 - i * 2, i <= 3 ? ink : '#f43f47');
+  }
+  rim(17, 545, 350, 161, steel, '#322b46');
+  for (let i = 0; i < 8; i++) well(33 + (i % 4) * 80, 589 + floor(i / 4) * 53, 76, 48);
+  for (let d of [-1, 1]) {
+    for (let i = 0; i < 4; i++) {
+      let x = 181 + d * (72 + i * 22);
+      icon('wing', x, 71 - i * 5, 3, d < 0);
+    }
+  }
+  glow(183, 60, 94, '#fc982e8c');
+  blit(mask, 182, 46, 3.55);
+  rim(65, 82, 239, 53, brass, '#872f3c');
+  txt('云 海 摇 兵 团', 184, 110, 29, '#ffe38a', 'center', 5);
+  for (let x of [43, 326]) {
+    jewel(x, 101, 11, brass);
+    jewel(x, 101, 7);
+  }
+});
+function reels() {
+  for (let j = 0; j < 3; j++) {
+    let x = 90 + j * 95,
+      moving = spin && (spin.col < 0 || spin.col === j),
+      t = moving ? spin.t - (spin.col < 0 ? 0.68 + 0.24 * j : 0.67) : 1;
+    c.save();
+    c.beginPath();
+    c.rect(x - 45, 145, 91, 252);
+    c.clip();
+    for (let i = -1; i <= 3; i++) {
+      let idx = i * 3 + j,
+        y = 186 + i * 85,
+        id = G.board[idx],
+        s = 3.55;
+      if (t < 0) {
+        let f = t * 11;
+        id = spin.b[((i - floor(f) + 300) % 3) * 3 + j];
+        y += (f - floor(f)) * 85;
+      } else {
+        if (i < 0 || i > 2) continue;
+        if (moving) {
+          id = spin.b[idx];
+          y += sin(t * 21) * 10 * Math.exp(-t * 9);
+        }
+        if (notice && notice.t > 0 && notice.m.includes(id)) {
+          box(x - 44, y - 41, 89, 82, '#ffdb57');
+          box(x - 40, y - 37, 81, 74, '#fff5a4');
+          s += 0.25 * sin(clock * 15);
+        }
+      }
+      icon(signs[id], x, y, s);
+    }
+    c.restore();
+    let ok = G.rolls && G.redo && mode === 'prep';
+    let over = hot(x - 45, 388, 91, 55, ok ? () => roll(j) : null);
+    cut(x - 43, 401, 86, 30, 4, over ? '#168794' : ok ? '#2e6168' : '#46283b');
+    for (let a = -12; a <= 12; a += 4) box(x + a - 2, 420 - abs(a) * 0.72, 6, 5, ok ? mint : '#b68768');
+  }
+  let p = spin ? max(0, 1 - abs(spin.t - 0.21) / 0.21) : 0;
+  let Y = 211 + max(p, handle) * 118;
+  rim(340, 256, 29, 118, brass, '#24172f');
+  box(349, Y, 14, 349 - Y, '#25172d');
+  box(352, Y, 8, 348 - Y, '#b78168');
+  box(353, Y, 3, 344 - Y, '#fff4ca');
+  disk(356, Y, 25, ink);
+  disk(356, Y, 21, '#8e1b44');
+  disk(354, Y - 4, 18, '#e6364a');
+  disk(352, Y - 9, 13, '#ff654d');
+  disk(348, Y - 12, 5, '#fff2c0', 4);
+  if (hot(332, 168, 58, 219, mode === 'prep' ? () => roll() : null)) glow(356, Y, 34, '#fffca965');
+  let can = G.coins >= cost() && mode === 'prep';
+  btn(33, 448, 317, 66, '', mode === 'prep' ? () => roll() : null, can ? red : steel);
+  txt(spin ? '招募中…' : '拉杆招募', 121, 480, 27, white, 'center', 5);
+  well(211, 461, 123, 38);
+  icon('coin', 236, 480, 1.9);
+  num(cost(), 285, 482, 25, can ? gold : lav);
+  txt('远征遗物', 37, 567, 19, gold, 'left');
+  trim(137, 565, 131);
+  num(G.perks.length + '/8', 314, 568, 18, lav);
+  for (let i = 0; i < 8; i++) {
+    let x = 71 + (i % 4) * 80,
+      y = 613 + floor(i / 4) * 53;
+    if (G.perks[i] != null) icon(perks[G.perks[i]][2], x, y, 2.2);
+    else jewel(x, y, 4, steel);
+  }
+  hot(20, 546, 348, 164, () => (modal = 'relic'));
+}
+function header() {
+  for (let [x, k, str, col] of [
+    [460, 'coin', G.coins, gold],
+    [610, 'heart', G.life + '/6', rose],
+    [753, 'gem', G.gems, sky],
+    [883, 'paw', G.party.length + '/8', white],
+  ]) {
+    icon(k, x - 29, 41, 2);
+    num(str, x - 1, 43, 24, col, 'left');
+  }
+  for (let x of [545, 692, 821, 961]) box(x, 26, 3, 29, '#15172c');
+  btn(978, 19, 70, 45, '×' + speed, () => (speed = speed === 1 ? 2 : speed === 2 ? 3 : 1));
+  btn(
+    1059,
+    19,
+    55,
+    45,
+    '',
+    () => {
+      mute = !mute;
+      audioOn();
+    },
+    steel,
+    'sound',
+  );
+  if (mute) line(1070, 54, 1100, 24, rose, 4);
+  btn(1125, 19, 55, 45, '', () => (modal = 'guide'), steel, 'book');
+  btn(1191, 19, 62, 45, '', () => (modal = 'menu'), steel, 'gear');
+}
+function footer() {
+  const threat = mode === 'battle' || mode === 'prep' ? castingEnemy()?.spell : null;
+  for (let i = 0; i < 8; i++) {
+    let x = 408 + i * 62,
+      h = G.party[i];
+    well(x, 623, 58, 66);
+    if (h) {
+      let hover = hot(
+        x,
+        620,
+        59,
+        79,
+        mode === 'prep'
+          ? () => {
+              selected = i;
+              modal = 'hero';
+            }
+          : null,
+      );
+      const locked = threat?.targets.includes(units[i]) && units[i].hp > 0;
+      if (locked) {
+        cut(x + 1, 623, 56, 66, 5, threat.charging ? '#ffb17a' : '#ed5252');
+        cut(x + 4, 626, 50, 60, 4, '#4c1830');
+      }
+      if (hover) cut(x + 2, 625, 54, 62, 4, '#51415e');
+      blit(crew[h.id][0], x + 29, 640, 1.5);
+      if (locked) {
+        sigil(x + 48, 627, 11, rose, '#34132a');
+        icon(threat.icon, x + 48, 627, 1.13);
+      }
+      box(x + 5, 681, 49, 3, colors[h.q]);
+      num('Lv.' + level(h), x + 29, 674, 15, colors[h.q]);
+    } else {
+      box(x + 22, 655, 15, 3, '#46415e');
+      box(x + 28, 649, 3, 15, '#46415e');
+    }
+  }
+  btn(917, 623, 119, 67, '商店', mode === 'prep' ? () => (modal = 'shop') : null, steel, 'shop', 21);
+  let ready = mode === 'prep';
+  btn(
+    1051,
+    620,
+    201,
+    72,
+    ready
+      ? '出 战'
+      : mode === 'battle'
+        ? '交战中'
+        : mode === 'win'
+          ? '大 胜'
+          : mode === 'lost'
+            ? '整 备'
+            : '招募中',
+    ready ? fight : null,
+    ready ? jade : steel,
+    'flag',
+    29,
+  );
+}
+function battlefield() {
+  c.save();
+  c.beginPath();
+  c.rect(412, 96, 840, 484);
+  c.clip();
+  let j = reduced ? 0 : shake;
+  c.translate(412 + j * sin(clock * 87), 96 + j * cos(clock * 61));
+  c.scale(2, 2);
+  scenery(zone(), clock);
+  if (carry?.active) {
+    for (let [i, [x, y]] of pos.entries()) {
+      disk(x, y, 17, ink, 5);
+      disk(x, y, 15, carry.over === i ? gold : mint, 4);
+      disk(x, y, 12, '#88523e', 3);
+    }
+  }
+  const source = castingEnemy();
+  if (
+    source &&
+    mode === 'prep' &&
+    !modal &&
+    !carry?.active &&
+    (G.mark === source.i ||
+      inside(886, 231, 350, 90) ||
+      inside(
+        412 + source.x * 2 - 43,
+        96 + source.y * 2 - (source.big ? 175 : 110),
+        86,
+        source.big ? 178 : 114,
+      ))
+  ) {
+    spellTrails(source, true);
+  }
+  let order = [...units, ...foesNow].sort((a, b) => a.y - b.y);
+  for (let u of order) {
+    if (u.hp <= 0 && !(u.dead > 0)) continue;
+    let en = u.enemy,
+      s = u.big ? 2.65 : en ? 1.57 : 1.41,
+      hop = u.moving ? abs(sin(clock * 15)) * 4 : sin(u.i * 2 + clock * 4) * 0.9;
+    let face = u.face ?? en,
+      x =
+        u.x +
+        (face ? -1 : 1) * ((u.atkT > 0 ? sin(u.atkT * 11) * 6 : 0) - (u.push > 0 ? u.push * 28 : 0)),
+      y = u.y;
+    if (u.spell?.charging) hop += 3 * sin((PI * u.spell.remaining) / windup);
+    const targeted =
+      source?.spell.targets.includes(u) && u.hp > 0 && (mode === 'prep' || mode === 'battle');
+    let f = u.big
+      ? guardians[casters[u.role].guardian]
+      : u.spell
+        ? spellBeasts[u.spell.element]
+        : en
+          ? foes[u.id]
+          : crew[u.id][u.atkT > 0 ? 3 : u.moving ? 1 + (floor(clock * 11) % 2) : 0];
+    if (carry?.active && carry.u === u) continue;
+    let Y = y - (f.height * s) / 2 - hop - (en && u.id === 2 ? 10 + sin(clock * 5) * 3 : 0);
+    disk(x, y, round(u.big ? 31 : 14), '#67374667', 4);
+    if (!en && u.h.q > 0) {
+      glow(x, y - 15, 24, colors[u.h.q] + '94');
+      disk(x, y, 17, colors[u.h.q] + 'bd', 3);
+      disk(x, y, 14, '#725944', 2);
+    }
+    if (targeted) {
+      disk(x, y, 19, '#671834', 6);
+      disk(x, y, 17, '#ff554d', 5);
+      disk(x, y, 13, '#743949', 3);
+      if (mode === 'battle' && source.spell.charging) glow(x, y - 15, 28, '#ff34367d');
+    }
+    if (en && G.mark === u.i && u.hp > 0) {
+      disk(x, y, 18, mint, 5);
+      disk(x, y, 14, '#155558', 3);
+    }
+    if (u.spell && u.hp > 0 && (mode === 'prep' || u.spell.charging)) {
+      glow(x, Y, 28, u.spell.hue + '92');
+      if (mode === 'prep' && G.mark !== u.i) {
+        disk(x, y, 18, u.spell.hue, 5);
+        disk(x, y, 14, '#392549', 3);
+      }
+    }
+    if (u.spawn > 0) {
+      let g = colors[u.h.q];
+      box(x - 15, y - 125, 30, 123, grad(y - 125, 124, g + '00', g + '92'));
+      glow(x, y - 12, 30, g + 'c4');
+    }
+    c.save();
+    if (u.flash > 0 && !reduced) c.filter = 'brightness(1.55)';
+    if (!u.hp) c.globalAlpha = clamp(u.dead / 0.36, 0, 1);
+    blit(f, x, Y, s, face && !en);
+    c.restore();
+    let top = y - (en ? f.height * s : 43) - (en && u.id === 2 ? 10 : 0);
+    if (!en && u.h.q > 0 && mode !== 'battle') icon('star', x, top - 6, 0.73);
+    if (mode === 'battle' && u.hp > 0) {
+      box(x - 12, top - 4, 25, 4, ink);
+      box(x - 11, top - 3, round((23 * u.hp) / u.max), 2, en ? '#ff5965' : '#52ffa3');
+      if (!en && u.atkT > 0 && u.range < 60) {
+        c.strokeStyle = '#fff9b0';
+        c.lineWidth = 3;
+        c.beginPath();
+        c.arc(x, y - 16, 21, face ? 2.2 : -1, face ? 4.1 : 1);
+        c.stroke();
+      }
+    }
+    if (targeted) {
+      let a = x - 12,
+        b = top - 10;
+      disk(a, b, 5, ink, 5);
+      disk(a, b, 4, '#ec3243');
+      box(a, b - 3, 1, 4, white);
+      box(a, b + 2, 1, 1, white);
+    }
+    if (u.zap > 0) line(x - 20, y - 95, x, y - 12, '#efffff', 3);
+    if (!en && mode === 'prep')
+      hot(412 + x * 2 - 35, 96 + y * 2 - 71, 70, 78, () => {
+        selected = u.i;
+        modal = 'hero';
+      });
+  }
+  if (carry?.active) {
+    blit(crew[carry.u.id][0], (mx - 412) / 2, (my - 96) / 2 - 6, 1.6);
+  }
+  for (let a of shots) {
+    let f = a.t / a.d,
+      x = a.x + (a.v.x - a.x) * f,
+      y = a.y + (a.v.y - 14 - a.y) * f - 13 * sin(PI * f),
+      col = a.u.enemy ? '#ff548e' : colors[a.u.id % 5];
+    line(x + (a.u.enemy ? 10 : -10), y - 2, x, y, col, 2);
+    disk(round(x), round(y), 3, white);
+    glow(x, y, 10, col + 'ab');
+  }
+  if (mode === 'battle')
+    for (const enemy of foesNow) if (enemy.hp > 0 && enemy.spell) spellTrails(enemy);
+  for (let p of dust) box(p.x, p.y, p.t > 0.22 ? 3 : 1, 2, p.col);
+  c.restore();
+  enemyBadges();
+  for (let p of pops) {
+    c.globalAlpha = min(1, p.t * 5);
+    txt(p.str, 412 + p.x * 2, 96 + p.y * 2, p.crit ? 27 : 19, p.col, 'center', 5);
+    c.globalAlpha = 1;
+  }
+  rim(426, 109, 157, 42, steel, '#232341');
+  jewel(446, 129, 7);
+  txt(practice && !demo ? '突袭演练' : maps[zone()], 510, 130, 21, white);
+  btn(590, 109, 52, 42, '', () => (modal = 'report'), steel);
+  for (let j = 0; j < 3; j++) box(603 + 9 * j, 135 - j * 5, 6, 6 + j * 5, [mint, gold, rose][j]);
+  rim(719, 98, 226, 59, brass, '#37233a');
+  txt('第 ' + G.wave + ' 波', 800, 128, 28, gold, 'center', 4);
+  num('/ 20', 890, 130, 21, lav);
+  for (let d of [-1, 1]) icon('wing', 832 + d * 123, 124, 2.3, d < 0);
+  for (let i = 0; i < 5; i++) {
+    let x = 772 + i * 30;
+    if (i === 4) icon('skull', x, 168, 1.5);
+    else jewel(x, 168, 7, i === (G.wave - 1) % 5 ? brass : i < (G.wave - 1) % 5 ? jade : steel);
+  }
+  if (practice && !demo) {
+    btn(1078, 109, 158, 43, '重置演练', restart, steel, '', 18);
+    if (mode === 'prep' && !toast) {
+      cut(561, 186, 542, 36, 6, '#1d132de6');
+      txt('试试分别集火泉和雷羽枭，观察中排受到的伤害', 832, 204, 19, gold);
+    }
+  } else if (!demo) btn(1078, 109, 158, 43, '▶  40 秒演示', startDemo, steel, '', 18);
+  else {
+    rim(1060, 109, 173, 43, red, '#4f253e');
+    txt('演示  ' + Math.ceil(40 - demoT) + 's   ×', 1147, 130, 18);
+    hot(1053, 101, 191, 62, endDemo);
+  }
+  if (boss()) {
+    let b = foesNow[0];
+    well(676, 202, 312, 19);
+    box(681, 207, (302 * b.hp) / b.max, 9, '#ff5157');
+    txt(wave().name, 832, 212, 18, white, 'center', 4);
+  }
+  drawForecast();
+  for (const u of foesNow)
+    if (
+      u.spell &&
+      (mode === 'battle' || (mode === 'prep' && u.hp > 0 && !(notice?.jackpot && notice.t > 0)))
+    )
+      skillBadge(u);
+  if (mode === 'win' || mode === 'lost') {
+    let win = mode === 'win';
+    if (practice && !demo) {
+      const skill = foesNow.find((e) => e.spell).spell;
+      const stopped = skill.casts === 0 && !!skill.reason;
+      rim(601, 230, 462, 185, stopped ? jade : brass, '#28203a');
+      txt(
+        stopped ? '突袭已打断' : skill.casts ? '突袭已施放' : '突袭未施放',
+        832,
+        265,
+        29,
+        stopped ? mint : gold,
+      );
+      txt(
+        '雷羽枭出招 ' + skill.casts + ' 次   ·   突袭共造成 ' + skill.dealt + ' 点伤害',
+        832,
+        307,
+        20,
+        white,
+      );
+      txt(win ? '战斗胜利' : '防线失守', 711, 364, 21, win ? mint : rose);
+      btn(814, 336, 216, 60, '换个打法再试', restart, jade, '', 21);
+      return;
+    }
+    const spell = foesNow.find((a) => a.spell && a.hp > 0)?.spell;
+    txt(win ? '战 斗 胜 利' : '防 线 失 守', 832, 289, 45, win ? gold : rose, 'center', 9);
+    txt(
+      win
+        ? '金币 +' + income() + '    晶石 +' + (1 + has(11) + 2 * boss())
+        : '生命 −1   补给 +135 金币  +1 晶石',
+      832,
+      335,
+      21,
+      white,
+      'center',
+      6,
+    );
+    if (!win)
+      txt(
+        spell?.casts
+          ? '试试集火' + spell.name + '，或换铁盔卫承受' + spell.side + '排突袭'
+          : foesNow.some((a) => a.hp > 0 && support[a.role])
+            ? '敌方支援仍在，试试切换集火目标'
+            : '补充伙伴，再次迎战',
+        832,
+        369,
+        18,
+        gold,
+        'center',
+        5,
+      );
+  } else if (mode === 'prep' && !toast && G.wave === 1) {
+    let str = G.rolls
+      ? G.redo
+        ? '点转盘下方箭头，可免费补摇一列'
+        : '准备就绪，点击出战'
+      : G.wave === 1
+        ? '拉杆凑齐 3 个相同图标，招募新伙伴'
+        : '点选伙伴可装配刻印';
+    cut(832 - str.length * 10 - 20, 310, str.length * 20 + 40, 39, 6, '#19172fcb');
+    txt(str, 832, 330, 19, white);
+  }
+}
+function panel(title, w, h, closable = true) {
+  buttons = [];
+  box(0, 0, 1280, 720, '#0c0a20bb');
+  let x = (1280 - w) / 2,
+    y = (720 - h) / 2;
+  rim(x, y, w, h, brass, '#372941');
+  rim(x + 9, y + 9, w - 18, h - 18, steel, '#2b2745');
+  rim(460, y - 10, 360, 63, brass, '#873541');
+  for (let d of [-1, 1]) icon('wing', 640 + 184 * d, y + 14, 3, d < 0);
+  txt(title, 640, y + 21, 30, gold, 'center', 5);
+  if (closable) btn(x + w - 65, y + 18, 46, 44, '×', closePanel, red, '', 29);
+}
+function closePanel() {
+  if (modal !== 'prize' && mode !== 'end') {
+    modal = '';
+    toast = null;
+  }
+}
+function overlay() {
+  if (modal === 'report') {
+    report();
+  } else if (mode === 'end') {
+    panel(G.life ? '远 征 凯 旋' : '远 征 结 束', 730, 440, false);
+    for (let i = 0; i < G.party.length; i++)
+      blit(crew[G.party[i].id][1], 640 + (i - (G.party.length - 1) * 0.5) * 76, 258, 2.6);
+    txt(G.life ? '云海重归宁静，猫团荣归故里！' : '队伍耗尽了补给，下次再战！', 640, 351, 27, gold);
+    txt(
+      '攻克 ' +
+        G.won +
+        ' 波    ·    击败 ' +
+        G.kills +
+        ' 个敌人    ·    收集 ' +
+        G.perks.length +
+        ' 件遗物',
+      640,
+      409,
+      22,
+    );
+    btn(506, 468, 268, 66, '再次远征', restart, jade, 'flag', 26);
+  } else if (modal === 'prize') {
+    panel('选择一件遗物', 962, 490, false);
+    for (let i = 0; i < 3; i++) {
+      let x = 198 + 301 * i,
+        [n, d, k] = perks[G.choice[i]],
+        over = hot(x, 204, 282, 293, () => choose(i));
+      rim(x, over ? 198 : 204, 282, 293, over ? jade : brass, grad(204, 293, '#fff7cf', '#e7b570'));
+      let X = x + 141;
+      glow(X, 296, 85, '#ffffd0eb');
+      icon(k, X, 295, 5);
+      txt(n, X, 367, 29, '#512437');
+      txt(d, X, 410, 20, '#562d36');
+      trim(X - 70, 445, 140);
+      txt('选 取', X, 471, 19, '#692936');
+    }
+    btn(
+      510,
+      521,
+      260,
+      55,
+      '重抽   −1 晶石',
+      () => {
+        if (G.gems > 0) {
+          G.gems--;
+          choices();
+          save();
+        } else msg('晶石不足');
+      },
+      steel,
+      'gem',
+    );
+  } else if (modal === 'shop') {
+    panel('飞艇商店', 1052, 464);
+    blit(mask, 249, 244, 3);
+    txt('每波限购一次', 335, 245, 22, white, 'left');
+    icon('gem', 873, 245, 2);
+    num(G.gems, 912, 248, 25, sky, 'left');
+    for (let i = 0; i < 5; i++) {
+      let [n, d, k, v] = goods[i],
+        x = 150 + 197 * i,
+        bought = G.bought.includes(i) || capped(i);
+      well(x, 301, 192, 237);
+      icon(k, x + 96, 353, 3.5);
+      txt(n + (i < 2 ? '  ' + G.shop[i] + '/5' : ''), x + 96, 410, 22, gold);
+      txt(d, x + 96, 447, 18, lav);
+      btn(
+        x + 23,
+        474,
+        146,
+        48,
+        capped(i) ? '已满级' : bought ? '售 罄' : '购买  ' + v,
+        bought ? null : () => buy(i),
+        bought ? steel : jade,
+        bought ? '' : 'gem',
+        19,
+      );
+    }
+  } else if (modal === 'hero') {
+    let h = G.party[selected],
+      a = info(h);
+    panel('伙伴刻印', 930, 552);
+    well(212, 163, 325, 425);
+    glow(375, 249, 119, colors[h.q] + '57');
+    blit(crew[h.id][0], 375, 219 + sin(clock * 4) * 3, 4);
+    txt(crewNames[h.id] + '  Lv.' + level(h), 375, 324, 26, colors[h.q]);
+    txt(
+      quality[h.q] + '   ·   融合 ' + (h.rank - 1) + ' 次   ·   经验 ' + (h.xp % 6) + '/6',
+      375,
+      360,
+      17,
+      lav,
+    );
+    txt(roles[h.id], 375, 400, 20, gold);
+    for (let [i, l] of [
+      '生命   ' + a.hp,
+      '攻击   ' + a.atk,
+      '暴击   ' + round(a.crit * 100) + '%',
+      '攻速   ' + (1 / a.delay).toFixed(2),
+    ].entries())
+      txt(l, 238 + 150 * (i % 2), 443 + floor(i / 2) * 39, 18, white, 'left');
+    txt('累计伤害   ' + h.total, 375, 518, 17, mint);
+    if (G.party.length > 1)
+      btn(237, 539, 275, 39, '遣返   +80 金币', () => (modal = 'retire'), steel, '', 17);
+    txt('每次 2 晶石 · 同一伙伴不能重复刻印', 577, 181, 20, gold, 'left');
+    icon('gem', 973, 180, 1.7);
+    num(G.gems, 1001, 183, 22, sky, 'left');
+    for (let i = 0; i < 5; i++) {
+      let x = 579 + i * 96;
+      well(x, 213, 83, 66);
+      if (h.runes[i] != null) icon(runes[h.runes[i]][2], x + 42, 244, 2.7);
+      else
+        txt(
+          level(h) >= 1 + i * 3 ? '空槽' : 'Lv.' + (1 + i * 3),
+          x + 42,
+          247,
+          17,
+          level(h) >= 1 + i * 3 ? mint : lav,
+        );
+      let [n, d, k] = runes[i],
+        y = 300 + i * 58;
+      btn(
+        579,
+        y,
+        470,
+        49,
+        n + '      ' + d + (h.runes.includes(i) ? '      已刻印' : '        ＋'),
+        !h.runes.includes(i) && h.runes.length < 5 ? () => engrave(i) : null,
+        steel,
+        k,
+        20,
+      );
+    }
+  } else if (modal === 'relic') {
+    panel('远征遗物', 900, 480);
+    if (!G.perks.length) txt('首胜后从三件遗物中选一件，可为全队提供加成。', 640, 353, 23, gold);
+    G.perks.forEach((j, i) => {
+      let [n, d, k] = perks[j],
+        x = 222 + (i % 2) * 421,
+        y = 204 + floor(i / 2) * 87;
+      well(x, y, 412, 77);
+      icon(k, x + 44, y + 38, 2.7);
+      txt(n, x + 90, y + 38, 21, gold, 'left');
+      txt(d, x + 159, y + 38, 18, white, 'left');
+    });
+  } else if (modal === 'guide') {
+    panel('远征手册', 1040, 638);
+    for (let i = 0; i < 6; i++) {
+      let x = 236 + i * 161;
+      icon(signs[i], x, 187, 2.7);
+      txt(crewNames[i], x, 236, 18, gold);
+    }
+    let lines = [
+      '每 3 枚同图标招募 1 名伙伴，无需连线。满盘招募 7 名，至少 1 名传说。',
+      '本波每次拉杆涨价 50 金。每波有 1 次免费补摇，点箭头重转单列，新增组合才发奖。',
+      '满 8 人后，同职业自动融合提升属性。新职业转化为 60 金币。',
+      '整备时拖动场上伙伴换位。点伙伴装配刻印，每升 3 级解锁一格。商店每波补货。',
+      '点敌人标记或取消集火。目标多受 18% 伤害，远程射程增加 55，近战守住前线。',
+      '红圈和头像标记显示突袭目标。出战 2.4 秒后怪物首次出招，每隔 5.5 秒再施放。击倒可打断。',
+      '出战后自动交锋，败退扣 1 点生命，原波重试。每 5 波迎战首领，第 20 波通关。',
+      '空格 拉杆      回车 出战      1 / 2 / 3 补摇或选遗物      D 演示      Esc 菜单 / 返回',
+    ];
+    lines.forEach((a, i) => txt(a, 640, 282 + i * 41, 20, i === 7 ? mint : white));
+    trim(204, 601, 872);
+    probability().forEach((a, i) =>
+      txt(quality[i] + ' ' + Number(a.toFixed(1)) + '%', 257 + i * 193, 632, 18, colors[i]),
+    );
+  } else if (modal === 'menu') {
+    panel('远征暂停', 580, 486);
+    btn(445, 204, 390, 61, '继续游戏', closePanel, jade);
+    btn(445, 287, 390, 61, '减少震动与闪光   ' + (reduced ? '开' : '关'), () => (reduced = !reduced));
+    btn(445, 370, 390, 61, '40 秒自动演示', startDemo);
+    btn(445, 453, 390, 61, '重新开始', () => (modal = 'confirm'), red);
+    txt(practice ? '演练不会读写远征存档' : '整备时自动保存进度', 640, 552, 18, lav);
+  } else if (modal === 'retire') {
+    panel('遣返伙伴', 690, 349);
+    txt('遣返' + crewNames[G.party[selected].id] + '后，其等级和刻印将一并清除。', 640, 338, 22);
+    btn(407, 408, 210, 60, '取消', () => (modal = 'hero'));
+    btn(
+      662,
+      408,
+      210,
+      60,
+      '确认遣返',
+      () => {
+        G.party.splice(selected, 1);
+        G.form?.splice(selected, 1);
+        G.coins += 80;
+        selected = 0;
+        deploy();
+        closePanel();
+        save();
+      },
+      red,
+    );
+  } else if (modal === 'confirm') {
+    panel('重新开始', 610, 336);
+    txt(
+      practice ? '确认恢复到第 11 波演练的初始站位？' : '本次远征进度会被清除，确定重新开始？',
+      640,
+      344,
+      22,
+    );
+    btn(407, 408, 210, 60, '取消', () => (modal = 'menu'));
+    btn(662, 408, 210, 60, '重新开始', restart, red);
+  }
+}
+function report() {
+  panel('战斗统计', 884, 534);
+  let a = mode === 'battle' ? units.map((u) => [u.id, u.damage, u.hp]) : G.report;
+  const skill = mode === 'battle' ? spellReport() : G.skillReport;
+  if (!a) txt('首次出战后可查看伤害和剩余生命。', 640, 356, 23);
+  let best = max(1, ...(a || []).map((v) => v[1]));
+  if (G.form && mode === 'prep')
+    btn(
+      skill ? 818 : 510,
+      548,
+      skill ? 224 : 260,
+      49,
+      '恢复自动布阵',
+      () => {
+        delete G.form;
+        deploy();
+        save();
+        closePanel();
+      },
+      jade,
+    );
+  if (!a) return;
+  const hpX = skill ? 867 : 948,
+    width = skill ? 268 : 336;
+  txt('伙伴', 320, 171, 18, lav);
+  txt('本波伤害', skill ? 590 : 640, 171, 18, gold);
+  txt('剩余生命', hpX, 171, 18, mint);
+  if (skill) {
+    txt('突袭扣血', 991, 171, 18, rose);
+    const state = skill.casts
+      ? '施放 ' + skill.casts + ' 次' + (skill.reason === '施法中断' ? '后打断' : '')
+      : skill.reason || (skill.charging ? '蓄力中' : '尚未施放');
+    const x = G.form && mode === 'prep' ? 233 : 357;
+    well(x, 548, 567, 50);
+    icon(skill.icon, x + 28, 574, 1.6);
+    txt(
+      '第 ' + skill.wave + ' 波   ' + skill.name + ' · ' + skill.side + '排突袭',
+      x + 52,
+      573,
+      18,
+      gold,
+      'left',
+    );
+    txt(
+      state + '  ·  共 ' + skill.dealt + ' 点',
+      x + 545,
+      573,
+      18,
+      skill.dealt ? white : mint,
+      'right',
+      0,
+      245,
+    );
+  }
+  a.forEach(([id, d, h], i) => {
+    let y = 211 + 44 * i;
+    icon(signs[id], 273, y, 1.85);
+    txt(crewNames[id], 306, y, 18, white, 'left');
+    well(435, y - 11, width, 22);
+    box(439, y - 7, ((width - 8) * d) / best, 14, d === best ? gold : '#57d2df');
+    num(d, skill ? 781 : 862, y, 19, white, 'right');
+    num(h, hpX, y, 19, h ? mint : rose);
+    if (skill) {
+      const loss = skill.losses[i];
+      if (loss == null) txt('—', 991, y, 17, '#767694');
+      else num(loss, 991, y, 19, loss ? rose : mint);
+    }
+  });
+}
+function fireworks(t) {
+  let x = 832,
+    y = 284,
+    v = 2.2 - t,
+    sz = min(1, v * 4) + 0.13 * sin(min(PI, v * 8));
+  c.save();
+  c.translate(x, y);
+  c.scale(sz, sz);
+  glow(0, 0, 163, '#ffdf3bbe');
+  for (let i = 0; i < 24; i++) {
+    let r = 100 + 32 * sin(i * 8 + clock * 6);
+    c.rotate(PI / 12);
+    c.fillStyle = i % 2 ? '#fff5bb94' : '#ff9d498b';
+    c.beginPath();
+    c.moveTo(0, 0);
+    c.lineTo(-7, -r);
+    c.lineTo(7, -r);
+    c.fill();
+  }
+  c.rotate(PI * 2);
+  for (let d of [-1, 1]) icon('wing', d * 135, -6, 4, d < 0);
+  txt('满 盘 大 奖', 0, 7, 46, '#b7353b', 'center', 12);
+  txt('满 盘 大 奖', 0, 1, 46, '#ffed76', 'center', 6);
+  txt('★  七 连 招 募  ★', 0, 53, 24, white, 'center', 5);
+  c.restore();
+}
+function drawForecast() {
+  if (mode !== 'prep' || G.wave === 1 || (notice?.jackpot && notice.t > 0)) return;
+  const source = castingEnemy();
+  const aides = foesNow.filter((u) => support[u.role] && u.hp);
+  const marked = foesNow[G.mark];
+  if (source) {
+    const s = source.spell;
+    const left = 442;
+    cut(left, 232, 424, 37, 6, '#17122cde');
+    txt('拖动伙伴换位  ·  击倒' + s.name + '可打断突袭', left + 212, 250, 18, white);
+    for (const [j, a] of aides.entries()) {
+      const x = left + j * 216,
+        active = marked === a;
+      btn(
+        x,
+        278,
+        207,
+        40,
+        a.role + '  ' + support[a.role].tip,
+        () => mark(a.i),
+        active ? jade : wood,
+        '',
+        17,
+      );
+    }
+    if (!aides.length && marked && !marked.spell) {
+      txt('已集火普通敌人', left + 212, 294, 18, mint, 'center', 4);
+    }
+    return;
+  }
+  const y = 230;
+  const label = marked
+    ? '已集火 · ' + (support[marked.role] ? marked.role : marked.big ? '首领' : '小怪')
+    : '点敌人集火';
+  let width = 154 + 245 * aides.length,
+    left = 832 - width / 2;
+  rim(left, y, 150, 42, marked ? brass : steel, '#262138');
+  txt(label, left + 75, y + 20, 18, marked ? gold : white);
+  hot(left, y, 150, 42, () => mark(marked?.i ?? aides[0]?.i ?? 0));
+  aides.forEach((a, j) => {
+    let x = left + 161 + 245 * j,
+      active = marked === a;
+    btn(
+      x,
+      y,
+      232,
+      43,
+      a.role + '  ' + support[a.role].tip,
+      () => mark(a.i),
+      active ? jade : wood,
+      '',
+      18,
+    );
+  });
+  if (!aides.length) txt('标记目标受伤 +18%   ·   远程优先攻击', 832, y + 74, 19, white, 'center', 5);
+}
+function enemyBadges() {
+  if (mode !== 'prep' && mode !== 'battle') return;
+  const prep = mode === 'prep';
+  for (let enemy of foesNow) {
+    if (!enemy.hp) continue;
+    let x = 412 + 2 * enemy.x,
+      bottom = 96 + 2 * enemy.y;
+    const key = enemy.role,
+      marked = enemy.i === G.mark;
+    let height = enemy.big ? 132 : enemy.id === 2 ? 83 : 64;
+    const hover =
+      prep &&
+      hot(x - (enemy.big ? 50 : 35), bottom - height - 12, enemy.big ? 100 : 70, height + 14, () =>
+        mark(enemy.i),
+      );
+    let top = bottom - height - (enemy.big ? 14 : 3);
+    if (enemy.big) top = max(top, 353);
+    if (support[key] && enemy.i === 4) x += 28;
+    if (support[key]) {
+      if (prep) hot(x - 18, top - 25, 36, 30, () => mark(enemy.i));
+      cut(x - 16, top - 25, 32, 29, 4, ink);
+      cut(x - 13, top - 22, 26, 23, 3, marked ? '#0c7761' : '#8d3542');
+      txt(key, x, top - 10, 18, marked ? mint : gold);
+    }
+    if (!enemy.spell && (marked || hover)) {
+      let y = top - (support[key] ? 29 : 1) + sin(clock * 6) * 2;
+      for (let i = 0; i < 7; i++)
+        box(x - 14 + i * 2, y - 14 + i * 2, 28 - i * 4, 2, marked ? mint : white);
+      if (prep) hot(x - 20, y - 17, 40, 49, () => mark(enemy.i));
+    }
+  }
+}
+
+// All attack graphics use the living monster and its actual target references.
+function sigil(x, y, r, col, inner) {
+  disk(x, y, r + 1, ink);
+  disk(x, y, r, col);
+  disk(x, y, r - 2, inner);
+  box(x - 1, y - r - 2, 3, 4, col);
+  box(x - 1, y + r - 1, 3, 4, col);
+  box(x - r - 2, y - 1, 4, 3, col);
+  box(x + r - 1, y - 1, 4, 3, col);
+}
+function spellSource(u) {
+  return { x: u.x - (u.big ? 21 : 10), y: u.y - (u.big ? 51 : 33) };
+}
+function castLight(u) {
+  const s = u.spell;
+  const { x, y } = spellSource(u);
+  const t = clamp(1 - s.remaining / windup, 0, 1);
+  const r = 4 + round(6 * t);
+  glow(x, y, 17 + 18 * t, s.hue + 'c9');
+  disk(x, y, r + 1, s.hue);
+  disk(x, y, r - 1, s.light);
+  disk(x - 1, y - 1, r * 0.45, white, 2);
+  for (let i = 0; i < 9; i++) {
+    const a = clock * 3 + i * 2.4,
+      d = r + 3 + ((clock * 24 + i * 9) % 17);
+    box(x + d * cos(a), y + d * sin(a), 2, 2, i % 2 ? white : s.light);
+  }
+}
+function spellTrails(u, preview = false) {
+  const s = u.spell,
+    { x, y } = spellSource(u);
+  const active = s.charging,
+    impact = s.strike > 0;
+  if (!impact && !active && !preview) return;
+  if (active) castLight(u);
+  const progress = clamp(1 - s.remaining / windup, 0, 1);
+  for (const v of impact ? s.struck : s.targets) {
+    if (!v.hp && !impact) continue;
+    const dx = v.x - x,
+      dy = v.y - 16 - y;
+    // 能量从怪物身上汇聚，沿两条弧线抵达各自的目标。
+    const count = 36,
+      frame = floor(clock * 18);
+    let px = x,
+      py = y;
+    for (let j = 1; j <= count; j++) {
+      const f = j / count,
+        bow = sin(f * PI);
+      let X = x + dx * f,
+        Y = y + dy * f - bow * (26 + abs(dx) * 0.11);
+      if (impact) {
+        if (s.element === '雷') Y += bow * 8 * sin(frame + j * 13.8);
+        else Y += bow * sin(f * 17 + clock * 16) * 3;
+        c.globalAlpha = min(1, s.strike * 5) * (reduced ? 0.5 : 1);
+        line(px - 1, py - 1, X - 1, Y - 1, s.hue, 4);
+        line(px, py, X, Y, s.light, 2);
+        if (!reduced) line(px, py, X, Y, white, 1);
+      } else if (j % 3 !== 0) {
+        c.globalAlpha = preview ? 0.78 : 0.8;
+        box(X - 1, Y - 1, 3, 3, ink);
+        box(X, Y, 2, 2, s.hue);
+        box(X, Y - 1, 2, 1, s.light);
+      }
+      if (
+        (active && abs(progress - f) < 0.045) ||
+        (preview && !reduced && abs(((clock * 0.67) % 1) - f) < 0.018)
+      ) {
+        c.globalAlpha = 1;
+        disk(X, Y, 3, s.hue);
+        disk(X, Y, 2, s.light);
+      }
+      px = X;
+      py = Y;
+    }
+    c.globalAlpha = 1;
+    if (impact) {
+      if (!reduced) glow(v.x, v.y - 12, 25, s.hue + 'bf');
+      for (let k = 0; k < 7; k++) {
+        let t = 1 - s.strike / 0.32,
+          angle = PI * (k / 6);
+        box(v.x + cos(angle) * t * 23, v.y - 9 - sin(angle) * t * 33, 3, 3, s.light);
+      }
+    }
+  }
+}
+function skillBadge(u) {
+  const s = u.spell;
+  const X = 412 + u.x * 2;
+  const top =
+    96 +
+    u.y * 2 -
+    (u.big
+      ? round(guardians[casters[u.role].guardian].height * 5.3)
+      : round(spellBeasts[s.element].height * 3.14) + 20);
+  if (mode === 'prep') {
+    const w = 340,
+      x = clamp(X - w / 2, 886, 1236 - w),
+      y = 234;
+    const chosen = G.mark === u.i;
+    const hover = hot(x, y, w, 83, () => mark(u.i));
+    const accent = chosen ? mint : rose;
+    let ax = clamp(X, x + 20, x + w - 20);
+    line(ax - 2, y + 78, X - 2, top - 10, ink, 5);
+    line(ax - 1, y + 78, X - 1, top - 10, accent, 3);
+    rim(x, y, w, 82, chosen ? jade : red, hover ? '#49324b' : '#29213c');
+    well(x + 10, y + 12, 56, 54);
+    const portrait = u.big ? guardians[casters[u.role].guardian] : spellBeasts[s.element];
+    blit(portrait, x + 38, y + 39, 46 / max(portrait.width, portrait.height));
+    txt(s.name, x + 77, y + 23, 20, gold, 'left');
+    txt(s.side + '排突袭', x + 172, y + 23, 18, rose, 'left');
+    txt(
+      '红圈基础伤害 ' + s.damage + (s.targets.length > 1 ? ' / 人' : ' 点'),
+      x + 77,
+      y + 54,
+      17,
+      white,
+      'left',
+      0,
+      172,
+    );
+    cut(x + 254, y + 14, 76, 48, 5, chosen ? '#167c73' : '#aa3842');
+    txt(chosen ? '集火中' : '集火', x + 292, y + 38, 19, white, 'center', 3);
+    sigil(X, top - 13, 13, accent, '#391d35');
+    icon(s.icon, X, top - 13, 1.27);
+    hot(X - 23, top - 37, 46, 51, () => mark(u.i));
+  } else if (mode === 'battle') {
+    const w = 224,
+      x = clamp(X - w / 2, 422, 1242 - w),
+      y = clamp(top - 72, boss() ? 232 : 184, 347);
+    if (s.interrupted > 0) {
+      cut(x, y, w, 38, 6, '#152738ed');
+      txt(s.name + ' · ' + s.reason, x + w / 2, y + 19, 18, mint);
+      return;
+    }
+    if (!u.hp || (!s.targets.some((a) => a.hp > 0) && s.strike <= 0)) return;
+    const col = s.charging ? gold : s.strike > 0 ? white : s.light;
+    const progress = s.strike > 0 ? 1 : 1 - s.remaining / (s.casts ? castInterval : firstCast);
+    cut(x, y, w, 48, 6, '#1d132dee');
+    icon(s.icon, x + 17, y + 19, 1.21);
+    const caption =
+      s.strike > 0
+        ? s.side + '排突袭！'
+        : (s.charging ? '蓄力 ' : '') + (Math.ceil(s.remaining * 10 - 1e-8) / 10).toFixed(1) + '秒';
+    txt(s.name, x + 33, y + 19, 17, white, 'left');
+    txt(caption, x + w - 9, y + 19, 17, col, 'right');
+    box(x + 8, y + 33, w - 16, 7, '#503856');
+    box(x + 8, y + 33, (w - 16) * clamp(progress, 0, 1), 7, col);
+    for (let i = 0; i < 6; i++) box(X - 8 + i, y + 46 + i * 2, 16 - i * 2, 2, col);
+  }
+}
+
+function draw() {
+  buttons = [];
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(bezel, 0, 0);
+  header();
+  reels();
+  battlefield();
+  footer();
+  if (modal || mode === 'end') overlay();
+  if (demo && modal) {
+    btn(1093, 23, 158, 45, '退出演示 ×', endDemo, steel, '', 18);
+  }
+  if (notice?.jackpot && notice.t > 0 && !modal) fireworks(notice.t);
+  else if (toast) {
+    let y = modal ? 653 : G.wave === 1 ? 288 : 196;
+    let w = min(801, toast.str.length * 24 + 62);
+    cut(832 - w / 2, y - 26, w, 52, 7, '#1c1735ed');
+    txt(toast.str, 832, y, 23, toast.col, 'center', 3, w - 22);
+  }
+  if (demo) demoPointer();
+  canvas.style.cursor = buttons.some((a) => inside(a.x, a.y, a.w, a.h)) ? 'pointer' : 'default';
+}
+function restart() {
+  if (practice) return loadGame();
+  fresh();
+  save();
+}
+function startDemo() {
+  if (demo) return;
+  recorded = {
+    G,
+    mode,
+    modal,
+    phase,
+    units,
+    foesNow,
+    shots,
+    dust,
+    pops,
+    speed,
+    clock,
+    spin,
+    random,
+    toast,
+    notice,
+    selected,
+  };
+  demo = true;
+  demoT = clock = 0;
+  cues = [];
+  fresh(13579);
+  plan();
+  if (music) {
+    music.stop();
+    music = play('theme', true);
+  }
+}
+function endDemo() {
+  if (!demo) return;
+  demo = false;
+  ({
+    G,
+    mode,
+    modal,
+    phase,
+    units,
+    foesNow,
+    shots,
+    dust,
+    pops,
+    speed,
+    clock,
+    spin,
+    random,
+    toast,
+    notice,
+    selected,
+  } = recorded);
+  recorded = null;
+  shake = 0;
+}
+let steps = [];
+function pilot() {
+  if (demoT >= 40 - 1e-8) {
+    endDemo();
+    return;
+  }
+  while (steps.length && demoT >= steps[0][0]) steps.shift()[1]();
+}
+function plan() {
+  steps = [
+    [0.75, () => roll()],
+    [3.2, () => roll()],
+    [5.25, fight],
+    [10.9, () => choose(0)],
+    [11.3, () => roll()],
+    [
+      13.52,
+      () => {
+        selected = 1;
+        modal = 'hero';
+      },
+    ],
+    [14.5, () => engrave(0)],
+    [
+      15.3,
+      () => {
+        closePanel();
+        speed = 2;
+        fight();
+      },
+    ],
+    [19, () => roll()],
+    [21.54, () => mark(2)],
+    [21.8, fight],
+    [26.6, () => choose(1)],
+    [26.9, () => (modal = 'shop')],
+    [27.65, () => buy(0)],
+    [28.1, closePanel],
+    [28.62, () => mark(2)],
+    [29.45, fight],
+    [33.55, () => mark(1)],
+    [34.05, fight],
+    [39.4, () => choose(0)],
+  ];
+}
+function point(e) {
+  let r = canvas.getBoundingClientRect(),
+    x = (e.clientX - r.left) / r.width,
+    y = (e.clientY - r.top) / r.height,
+    rot = innerWidth < innerHeight;
+  mx = (rot ? y : x) * 1280;
+  my = (rot ? 1 - x : y) * 720;
+}
+
+let carry;
+canvas.onpointermove = (e) => {
+  point(e);
+  if (carry && hypot(mx - carry.x, my - carry.y) > 12) carry.active = true;
+  if (carry?.active) {
+    let d = pos.map(([x, y]) => hypot(mx - 412 - 2 * x, my - 96 - 2 * y + 32));
+    carry.over = min(...d) < 63 ? d.indexOf(min(...d)) : -1;
+  }
+  if (dragging) handle = clamp((my - 213) / 118, 0, 1);
+};
+canvas.onpointerdown = (e) => {
+  point(e);
+  pressed = true;
+  if (!modal && !demo && mode === 'prep') {
+    let u = units.find((a) => inside(412 + a.x * 2 - 32, 96 + a.y * 2 - 75, 64, 78));
+    if (u) carry = { u, x: mx, y: my, over: -1 };
+  }
+  dragging = !modal && !demo && mode === 'prep' && inside(332, 168, 58, 219);
+  audioOn();
+  canvas.setPointerCapture(e.pointerId);
+};
+canvas.onpointercancel = () => {
+  pressed = dragging = false;
+  handle = 0;
+  carry = null;
+};
+canvas.onpointerup = (e) => {
+  if (!pressed) return;
+  point(e);
+  pressed = false;
+  let drag = carry;
+  carry = null;
+  if (drag?.active) {
+    if (mode === 'prep' && !demo && !modal && drag.over >= 0) {
+      let form = units.map((u) => u.slot),
+        j = form.indexOf(drag.over);
+      if (j >= 0) form[j] = drag.u.slot;
+      form[drag.u.i] = drag.over;
+      G.form = form;
+      deploy();
+      save();
+      fx('tap');
+    }
+    draw();
+    return;
+  }
+  if (dragging) {
+    dragging = false;
+    handle = 0;
+    roll();
+    draw();
+    return;
+  }
+  let b = buttons.findLast((a) => inside(a.x, a.y, a.w, a.h));
+  if (b && (!demo || b.fn === endDemo)) {
+    fx('tap');
+    b.fn();
+    draw();
+  }
+  if (e.pointerType === 'touch') mx = my = -1;
+};
+onkeydown = (e) => {
+  if (e.repeat || pressed) return;
+  audioOn();
+  if (e.key === 'Escape') {
+    if (demo) endDemo();
+    else if (modal) closePanel();
+    else if (mode !== 'end') modal = 'menu';
+  } else if (!demo) {
+    let k = e.key.toLowerCase();
+    if (modal === 'prize' && ['1', '2', '3'].includes(k)) choose(+k - 1);
+    else if (!modal) {
+      if (k === ' ') roll();
+      if (k === 'enter') fight();
+      if (k === 'd') startDemo();
+      if (['1', '2', '3'].includes(k)) roll(+k - 1);
+    }
+  }
+  draw();
+};
+function loadGame() {
+  if (practice) {
+    fresh(practice.seed);
+    G = JSON.parse(JSON.stringify(practice.game));
+    deploy();
+    return;
+  }
+  fresh();
+  if (!testing)
+    try {
+      let data = JSON.parse(localStorage.getItem('skyCats.v1'));
+      if (data) {
+        G = data;
+        deploy();
+        if (G.choice.length) modal = 'prize';
+      }
+    } catch {
+      fresh();
+    }
+}
+let last = 0,
+  acc = 0,
+  dragging = false,
+  handle = 0;
+function loop(t) {
+  acc += min(0.12, (t - last) / 1000);
+  last = t;
+  while (acc >= 1 / 60) {
+    update(1 / 60);
+    acc -= 1 / 60;
+  }
+  draw();
+  requestAnimationFrame(loop);
+}
+loadGame();
+if (location.hash === '#demo') startDemo();
+draw();
+if (!testing) requestAnimationFrame(loop);
+function demoPointer() {
+  let path = [
+    [0.75, 356, 213],
+    [3.2, 157, 475],
+    [5.25, 1167, 650],
+    [10.9, 333, 429],
+    [11.3, 353, 212],
+    [13.52, 497, 669],
+    [14.5, 900, 321],
+    [15.3, 1151, 647],
+    [19, 171, 477],
+    [21.54, 1168, 418],
+    [21.8, 1167, 654],
+    [26.6, 640, 437],
+    [26.9, 971, 666],
+    [27.65, 258, 500],
+    [28.1, 1121, 161],
+    [28.62, 1189, 272],
+    [29.45, 1145, 635],
+    [33.55, 1080, 423],
+    [34.05, 1167, 657],
+    [39.4, 340, 456],
+  ];
+  let i = path.findIndex(([t]) => t + 0.31 > demoT);
+  if (i < 0) return;
+  let [t, x, y] = path[i],
+    remain = t - demoT;
+  if (remain > 1.02) return;
+  let p = clamp((remain - 0.48) / 0.54, 0, 1) ** 2;
+  x += 40 * p;
+  y += 50 * p;
+  let scl = 1 - min(0.18, max(0, 0.18 - abs(remain)));
+  c.save();
+  c.globalAlpha = clamp(min(1.02 - remain, 0.3 + remain) * 5, 0, 1);
+  if (remain < 0) {
+    c.beginPath();
+    c.arc(x, y, 9 - 100 * remain, 0, PI * 2);
+    c.strokeStyle = '#fff79e';
+    c.lineWidth = 4;
+    c.stroke();
+  }
+  icon('hand', x + 9, y + 21, scl * 2.3);
+  c.restore();
+}
+
+</script></body></html>
