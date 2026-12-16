@@ -372,7 +372,9 @@ M248 4h53v11h-41v19l-5 25h-13l5-25zm15 16h39v11h-12v24l-4 4h-20l-3-11h14V31h-14z
     stage.append(f)
    }catch(e){failed(f)}
  }
- function restoreFocus(){
+ function dismissBox(){
+    if(!modal.open)return
+    modal.close()
     if(selected&&frame)frame.focus({preventScroll:true})
     else if(handoff?.isConnected)handoff.focus({preventScroll:true})
     handoff=null
@@ -470,12 +472,12 @@ M248 4h53v11h-41v19l-5 25h-13l5-25zm15 16h39v11h-12v24l-4 4h-20l-3-11h14V31h-14z
    modal.showModal()
    modal.scrollTop=0
  }
- modal.addEventListener('close',restoreFocus)
- $('#closeBox').onclick=()=>modal.close()
+ modal.addEventListener('cancel',e=>{e.preventDefault();dismissBox()})
+ $('#closeBox').onclick=dismissBox
  modal.addEventListener('click',e=>{
    if(e.target!==modal)return
    const box=modal.getBoundingClientRect()
-   if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)modal.close()
+   if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)dismissBox()
  })
  for(const btn of $$('[data-how]'))btn.onclick=()=>openBox(btn,'how')
  for(const btn of $$('[data-sharing]'))btn.onclick=()=>openBox(btn,'share')
